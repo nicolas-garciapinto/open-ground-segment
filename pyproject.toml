@@ -22,5 +22,6 @@ package = false
 dev = [
     "ipykernel>=7.4.0",
     "jupyter>=1.1.1",
+    "matplotlib>=3.11.2",
 ]
 

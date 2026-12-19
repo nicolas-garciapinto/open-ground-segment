@@ -16,9 +16,10 @@ LUGAR = wgs84.latlon(36.17, -5.35)
 NOMBRE_LUGAR = "La Línea de la Concepción"
 
 # 3. Sentinel-2 vuela a unos 786 km y su franja de imagen mide 290 km.
-#    Si al pasar el satélite lo ves por encima de unos 75 grados de elevación,
-#    tu punto queda dentro de esa franja (cuenta aproximada, Tierra plana).
-ELEVACION_MINIMA = 75.0
+#    En el borde de la franja (145 km de la traza) la elevación exacta es ~78,3°
+#    (ver notebooks/01_geometria_observador_satelite.ipynb).
+#    Si al pasar el satélite lo ves por encima de 78°, tu punto queda dentro de la franja.
+ELEVACION_MINIMA = 78.0
 DIAS = 7
 
 
