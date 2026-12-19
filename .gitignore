@@ -1,0 +1,24 @@
+# Entorno de Python (lo recrea uv con "uv sync")
+.venv/
+__pycache__/
+*.pyc
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Datos locales y base de datos (no se suben al repositorio por ahora)
+data/
+*.duckdb
+*.duckdb.wal
+
+# dbt (fases siguientes)
+target/
+logs/
+dbt_packages/
+
+# Secretos (credenciales de Copernicus, Space-Track...)
+.env
+
+# Sistema
+.DS_Store
+Thumbs.db

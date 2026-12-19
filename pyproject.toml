@@ -1,0 +1,26 @@
+[project]
+name = "orbit-to-pixel"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Nicolás García Pinto", email = "370618022+nicolas-garciapinto@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb>=2.0.1",
+    "pandas>=3.1.2",
+    "pystac-client>=0.9.1",
+    "requests>=2.34.2",
+    "skyfield>=1.55",
+]
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "jupyter>=1.1.1",
+]
+
