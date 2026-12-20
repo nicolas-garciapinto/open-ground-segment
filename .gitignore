@@ -22,3 +22,6 @@ dbt_packages/
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Efemérides de Skyfield (se descargan solas)
+*.bsp

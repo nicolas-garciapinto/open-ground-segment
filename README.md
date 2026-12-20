@@ -1,29 +1,105 @@
-# Orbit-to-Pixel
+# open-ground-segment
 
-**When does an Earth-observation satellite pass over a place, which images did it actually take, and how many are usable?**
+A small, open **ground segment** for a fleet of Earth-observation satellites, built on public data.
 
-Orbit-to-Pixel is an open satellite-data pipeline built on a modern data stack. It joins two public sources:
+In the space industry, the ground segment is everything on Earth that keeps satellites working: flight dynamics, monitoring, data processing. This repository is a data-architecture take on it: a local warehouse that ingests public orbital data for a fleet of 16 satellites (Copernicus Sentinels, Landsat 8/9, PAZ), models it into reusable entities, and supports use cases built on top of it, starting with **fleet monitoring**.
 
-- **Orbits:** daily snapshots of orbital elements (CCSDS OMM) from CelesTrak, propagated with SGP4 to predict passes over an area of interest.
-- **Images:** the Copernicus Data Space Ecosystem STAC catalogue, with real Sentinel-2 acquisitions and their cloud cover.
+Everything runs locally: Python for ingestion, Parquet for storage, DuckDB as the engine, dbt for modelling and tests.
 
-and compares predicted passes with real acquisitions to measure revisit time and usable-image rate.
+> Status: ingestion and silver layer working for Space-Track. Gold layer and dashboard in progress.
 
-## Status
+---
 
-🚧 Phase 0: environment and first look at the data.
+## Architecture
 
-## Stack
-
-Python (uv) · Skyfield / SGP4 · DuckDB · dbt · Streamlit · GitHub Actions
-
-## Run it
-
-```bash
-uv sync
-uv run python scripts/primer_vistazo.py
+```
+Space-Track API ──► landing (transient) ──► bronze (Parquet) ──► staging ──► silver ──► gold ──► dashboard
+                     raw JSON per run        publication log      typed       entities    use cases
+                     deleted on success      partitioned by day   & renamed   (reusable)
 ```
 
-## Author
+| Layer | What lives there | Materialization |
+|---|---|---|
+| **landing** | Raw API responses of the current run | Files, deleted after a successful load |
+| **bronze** | What the source published, as received (all text) + audit columns | Parquet, hive-partitioned |
+| **staging** | One model per source table: types and names, no logic | dbt views |
+| **silver** | Reusable entities: `satellite`, `orbital_elements` | dbt tables |
+| **gold** | Use-case models (fleet monitoring first) | dbt tables |
 
-Nicolás García Pinto — data & solutions architect with a physics background.
+---
+
+## Design principles
+
+These are the decisions the project is built on. New sources follow the same patterns.
+
+### Ingestion
+- **Landing is a loading zone, not an archive.** The source keeps the history, and bronze keeps the data as received. Landing is emptied after a successful run and kept only when a run fails, for debugging.
+- **Bronze is partitioned by publication day, not by event time.** Each partition holds what the source published that day. A closed day never changes, so late corrections of old records land in the day they were published and are never lost.
+- **Idempotent insert-overwrite.** Each run rewrites whole partitions for the days it fetches. Running it twice gives the same result, and bronze never holds duplicates.
+- **Incremental by default, with the watermark derived from the data.** The latest existing partition is the watermark: there is no state file to get out of sync. The last day is always re-fetched, because it may have been partial. Backfill is the same code with an explicit start date.
+- **Atomic writes.** Partitions are written to a temporary file and swapped in one step, so a crash never leaves a half-written partition.
+- **Polite to the source.** Small requests, the source's rate limits respected, timeouts and retries with backoff.
+
+### Modelling
+- **Stable keys over names.** Satellites are identified by NORAD catalogue number. Names are attributes: they are inconsistent across the catalogue and change over time (one satellite was published under another mission's name during its first days).
+- **Bitemporal by design.** Every orbital element set carries *valid time* (`epoch_utc`, the instant it describes) and *transaction time* (`created_at_utc`, when it was published). All versions are kept. Analyses can use everything known today, and alerts can be replayed with only what was known at that moment.
+- **Silver holds entities, not reports.** Silver keeps what exists in the source plus deterministic physical derivations (altitude, period). Anything that depends on a question (an area of interest, a time window, a threshold) belongs to gold.
+- **History is rebuildable.** `satellite` is a type-2 slowly changing dimension built from daily catalogue snapshots in bronze, not from stateful snapshots. Dropping the database and rebuilding reproduces the same history.
+- **One source of truth for the fleet.** `transform/seeds/fleet.csv` is both the ingestion parameter and the dbt seed.
+
+### Quality
+- **Contract tests** check that the source still means what we think: header constants (`EARTH`, `TEME`, `UTC`, `SGP4`), units (the semi-major axis recomputed from mean motion with Kepler's third law matches the published one to within 1 m), physical ranges.
+- **Completeness tests** catch silent failures: every fleet satellite has a current catalogue entry and recent element sets.
+- **Freshness checks** on the source.
+
+---
+
+## Repository layout
+
+```
+ingestion/              one loader per source (load_spacetrack.py)
+transform/              dbt project
+  seeds/fleet.csv       the monitored fleet
+  models/staging/       one folder per source
+  models/silver/        reusable entities
+  tests/                custom data tests
+notebooks/              exploration
+data/                   local only, not versioned (landing, bronze, warehouse.duckdb)
+```
+
+---
+
+## Running it
+
+Requires [uv](https://docs.astral.sh/uv/) and a free [Space-Track](https://www.space-track.org) account.
+
+```bash
+# credentials in .env (not versioned)
+SPACETRACK_USER=...
+SPACETRACK_PASSWORD=...
+
+uv sync
+uv run python ingestion/load_spacetrack.py                  # incremental (first run loads 90 days)
+uv run python ingestion/load_spacetrack.py --desde 2026-09-01   # backfill from a date
+
+cd transform
+uv run dbt build                                            # seeds, models and tests
+uv run dbt source freshness
+uv run dbt docs generate && uv run dbt docs serve           # lineage graph
+```
+
+Explore the warehouse with the DuckDB UI, from `transform/`: `duckdb -ui ../data/warehouse.duckdb`.
+
+---
+
+## Roadmap
+
+- [x] Space-Track ingestion (orbital element history and catalogue)
+- [x] Silver entities with versioning and tests
+- [ ] Fleet monitoring: manoeuvre detection, publication health
+- [ ] Dashboard inside the repository
+- [ ] More sources: conjunction messages and re-entries (Space-Track), image catalogues (Copernicus)
+
+---
+
+*Developed with AI assistance.*

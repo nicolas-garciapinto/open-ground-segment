@@ -1,0 +1,30 @@
+name: ground_segment
+version: "0.1.0"
+profile: ground_segment
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  earth_radius_km: 6378.137   # radio ecuatorial (WGS84)
+  mu_km3_s2: 398600.4418      # parámetro gravitatorio de la Tierra
+
+models:
+  ground_segment:
+    staging:
+      +schema: staging
+      +materialized: view     # staging solo tipa y renombra: no hace falta guardarlo
+    silver:
+      +schema: silver
+      +materialized: table
+
+seeds:
+  ground_segment:
+    +schema: seeds
+
+flags:
+  send_anonymous_usage_stats: false

@@ -1,0 +1,17 @@
+norad_cat_id,fleet_name,program,mission,sensor,notes
+39634,SENTINEL-1A,Copernicus,Sentinel-1,SAR C-band,
+41456,SENTINEL-1B,Copernicus,Sentinel-1,SAR C-band,failed 2021-2022; uncontrolled since (negative control)
+62261,SENTINEL-1C,Copernicus,Sentinel-1,SAR C-band,
+66315,SENTINEL-1D,Copernicus,Sentinel-1,SAR C-band,
+40697,SENTINEL-2A,Copernicus,Sentinel-2,multispectral optical,
+42063,SENTINEL-2B,Copernicus,Sentinel-2,multispectral optical,
+60989,SENTINEL-2C,Copernicus,Sentinel-2,multispectral optical,
+41335,SENTINEL-3A,Copernicus,Sentinel-3,ocean and land multi-instrument,
+43437,SENTINEL-3B,Copernicus,Sentinel-3,ocean and land multi-instrument,
+100690,SENTINEL-3C,Copernicus,Sentinel-3,ocean and land multi-instrument,published as FLEX during its first days
+42969,SENTINEL-5P,Copernicus,Sentinel-5P,atmospheric spectrometer,
+46984,SENTINEL-6A,Copernicus,Sentinel-6,radar altimeter,catalog name: S6 MICHAEL FREILICH
+66514,SENTINEL-6B,Copernicus,Sentinel-6,radar altimeter,
+39084,LANDSAT 8,Landsat,Landsat,optical and thermal,
+49260,LANDSAT 9,Landsat,Landsat,optical and thermal,
+43215,PAZ,PAZ,PAZ,SAR X-band,

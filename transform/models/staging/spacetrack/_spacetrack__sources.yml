@@ -1,0 +1,19 @@
+version: 2
+
+sources:
+  - name: spacetrack
+    description: Bronce de Space-Track. Parquet tal cual llega, todo como texto.
+    config:
+      # dbt-duckdb lee la "tabla" directamente de los ficheros. Ruta relativa a transform/.
+      meta:
+        external_location: "read_parquet('../data/bronze/spacetrack/{name}/*/*.parquet', hive_partitioning = true, union_by_name = true)"
+    tables:
+      - name: gp_history
+        description: Cada fila es una publicación de un juego de elementos orbitales. Particionado por día de publicación (creation_day).
+        config:
+          loaded_at_field: "cast(CREATION_DATE as timestamp)"
+          freshness:
+            warn_after: {count: 2, period: day}
+            error_after: {count: 5, period: day}
+      - name: satcat
+        description: Ficha de catálogo de cada satélite de la flota. Una foto completa por día de ingesta (snapshot_date).

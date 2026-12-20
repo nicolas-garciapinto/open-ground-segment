@@ -1,0 +1,8 @@
+# dbt busca este fichero primero en la carpeta desde la que lo ejecutas (transform/).
+ground_segment:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: ../data/warehouse.duckdb   # relativo a transform/: el fichero de base de datos
+      threads: 4

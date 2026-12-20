@@ -1,0 +1,17 @@
+version: 2
+
+seeds:
+  - name: fleet
+    description: >
+      La flota que vigilamos. Es a la vez el parámetro de la ingesta (qué NORAD descargar)
+      y la descripción de cada satélite (programa, misión, sensor).
+    config:
+      column_types:
+        norad_cat_id: integer
+    columns:
+      - name: norad_cat_id
+        description: Número de catálogo NORAD. No cambia nunca; es la clave del satélite.
+        data_tests: [unique, not_null]
+      - name: fleet_name
+        description: Nombre normalizado nuestro (el del catálogo no es uniforme).
+        data_tests: [unique, not_null]

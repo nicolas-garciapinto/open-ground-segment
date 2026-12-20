@@ -1,0 +1,53 @@
+version: 2
+
+models:
+  - name: satellite
+    description: >
+      Entidad satélite, versionada (SCD2): una fila por satélite y versión de su ficha de catálogo.
+      Versión vigente: is_current. Versión en una fecha D: valid_from <= D and (valid_to > D or valid_to is null).
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "valid_to is null or valid_to > valid_from"
+    columns:
+      - name: norad_cat_id
+        data_tests:
+          - not_null
+          - unique:
+              config:
+                where: "is_current"     # una sola versión vigente por satélite
+      - name: valid_from
+        data_tests: [not_null]
+
+  - name: orbital_elements
+    description: >
+      Entidad elementos orbitales. Una fila por publicación (gp_id), con todas las versiones.
+      Para análisis "con todo lo que se sabe", filtra is_latest_version.
+      Para simular lo que se sabía en un instante T, filtra created_at_utc <= T.
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "created_at_utc >= epoch_utc"
+      - expression_is_true:
+          arguments:
+            expression: "eccentricity >= 0 and eccentricity < 1"
+      - expression_is_true:
+          arguments:
+            expression: "inclination_deg between 0 and 180"
+      - expression_is_true:
+          arguments:
+            expression: "mean_altitude_km between 150 and 2000"
+      # Hipótesis: APOAPSIS y PERIAPSIS son alturas sobre la Tierra, no radios. Si falla, no lo son.
+      - expression_is_true:
+          arguments:
+            expression: "abs((apoapsis_alt_km + periapsis_alt_km) / 2 - mean_altitude_km) < 1"
+    columns:
+      - name: gp_id
+        data_tests: [unique, not_null]
+      - name: norad_cat_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('satellite')
+                field: norad_cat_id
