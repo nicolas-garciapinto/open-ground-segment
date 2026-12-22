@@ -1,4 +1,4 @@
--- Medidas de la órbita: una fila por satélite y época (última versión publicada).
+-- Medidas de la órbita: una fila por satélite y observación (última versión publicada).
 -- Solo aritmética sobre juegos consecutivos del mismo satélite: ninguna regla ni etiqueta.
 with elements as (
     select * from {{ ref('orbital_elements_latest') }}
@@ -20,7 +20,7 @@ with_previous as (
 measured as (
     select
         *,
-        date_diff('second', previous_epoch_utc, epoch_utc) / 3600.0                 as delta_t_hours,
+        (epoch(epoch_utc) - epoch(previous_epoch_utc)) / 3600.0                    as delta_t_hours,
         (semi_major_axis_km - previous_semi_major_axis_km) * 1000                   as delta_a_m,
         sqrt({{ var('mu_km3_s2') }} / semi_major_axis_km) * 1000                    as circular_velocity_m_s
     from with_previous

@@ -17,6 +17,10 @@ Mission or constellation the satellite belongs to (e.g. Sentinel-2). Satellites 
 Valid time: the instant the element set describes (UTC). An element set is a fit of the orbit around this instant; its accuracy degrades as you move away from it.
 {% enddocs %}
 
+{% docs observation_epoch_utc %}
+Reference epoch of the observation (UTC). Space-Track sometimes republishes the same observation with an epoch that differs by milliseconds and nearly identical elements (seen: up to 0.2 s). Epochs closer than 60 s to the previous one are grouped as one observation; this column is the earliest epoch of the group, and versions are counted per observation.
+{% enddocs %}
+
 {% docs created_at_utc %}
 Transaction time: when Space-Track published the element set (UTC). Only data with created_at_utc ≤ T was known at instant T.
 {% enddocs %}
@@ -66,7 +70,7 @@ Epoch of the previous element set of the same satellite (latest published versio
 {% enddocs %}
 
 {% docs delta_t_hours %}
-Hours between this epoch and the previous one of the same satellite.
+Hours between this epoch and the previous observation of the same satellite, with sub-second precision.
 {% enddocs %}
 
 {% docs delta_a_m %}

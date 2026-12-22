@@ -12,6 +12,7 @@ clean-targets: ["target", "dbt_packages"]
 vars:
   earth_radius_km: 6378.137   # radio ecuatorial (WGS84)
   mu_km3_s2: 398600.4418      # parámetro gravitatorio de la Tierra
+  epoch_merge_tolerance_s: 60 # épocas a menos de esto = la misma observación republicada (visto: hasta 0,2 s)
 
 models:
   ground_segment:
