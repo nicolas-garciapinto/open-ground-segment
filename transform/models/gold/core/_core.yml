@@ -1,0 +1,18 @@
+version: 2
+
+models:
+  - name: satellite_current
+    description: Versión vigente de cada satélite de la flota. Una fila por satélite.
+    columns:
+      - name: norad_cat_id
+        data_tests: [unique, not_null]
+
+  - name: orbital_elements_latest
+    description: Última versión publicada de cada época. Una fila por satélite y época.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "norad_cat_id || '|' || epoch_utc"
+    columns:
+      - name: gp_id
+        data_tests: [unique, not_null]

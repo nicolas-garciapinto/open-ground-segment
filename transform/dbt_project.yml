@@ -21,6 +21,10 @@ models:
     silver:
       +schema: silver
       +materialized: table
+    gold:
+      +materialized: table
+      core:
+        +schema: gold_core      # bases reutilizables por todos los casos de uso
 
 seeds:
   ground_segment:
