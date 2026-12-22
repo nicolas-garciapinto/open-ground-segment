@@ -1,6 +1,12 @@
 -- Una fila por publicación de un juego de elementos orbitales (todas las versiones).
 with elements as (
-    select * from {{ ref('stg_spacetrack__gp_history') }}
+    select
+        *,
+        pow(
+            {{ var('mu_km3_s2') }} / pow(mean_motion_rev_day * 2 * pi() / 86400, 2),
+            1.0 / 3
+        ) as semi_major_axis_km
+    from {{ ref('stg_spacetrack__gp_history') }}
 )
 
 select
@@ -33,9 +39,11 @@ select
     element_set_no,
     rev_at_epoch,
 
-    -- derivados físicos
+    -- derivados físicos, calculados desde la medida primaria (movimiento medio, 8 decimales).
+    -- El semieje que publica Space-Track viene redondeado al metro: solo lo guardamos para el test de contrato.
     semi_major_axis_km,
     semi_major_axis_km - {{ var('earth_radius_km') }}                           as mean_altitude_km,
+    semi_major_axis_published_km,
     period_min,
     apoapsis_alt_km,
     periapsis_alt_km,

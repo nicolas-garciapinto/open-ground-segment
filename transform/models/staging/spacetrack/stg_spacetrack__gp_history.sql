@@ -32,7 +32,7 @@ select
     cast(REV_AT_EPOCH as integer)       as rev_at_epoch,
 
     -- derivados que ya calcula Space-Track
-    cast(SEMIMAJOR_AXIS as double)      as semi_major_axis_km,
+    cast(SEMIMAJOR_AXIS as double)      as semi_major_axis_published_km,
     cast(PERIOD as double)              as period_min,
     cast(APOAPSIS as double)            as apoapsis_alt_km,
     cast(PERIAPSIS as double)           as periapsis_alt_km,

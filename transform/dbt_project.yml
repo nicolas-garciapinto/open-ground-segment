@@ -21,10 +21,15 @@ models:
     silver:
       +schema: silver
       +materialized: table
+      +persist_docs: {relation: true, columns: true}   # las definiciones viajan como comentarios dentro de DuckDB
     gold:
-      +materialized: table
+      +persist_docs: {relation: true, columns: true}
       core:
         +schema: gold_core      # bases reutilizables por todos los casos de uso
+        +materialized: view     # delgadas: no duplican datos
+      fleet_monitoring:
+        +schema: gold_fleet_monitoring
+        +materialized: table    # las lee el cuadro de mando
 
 seeds:
   ground_segment:

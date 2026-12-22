@@ -1,0 +1,113 @@
+version: 2
+
+models:
+  - name: orbit_measurements
+    description: >
+      Orbit measurements, one row per satellite and epoch (latest published version).
+      Arithmetic between consecutive element sets of the same satellite: no rules, no labels.
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "delta_t_hours > 0 or delta_t_hours is null"
+    columns:
+      - name: norad_cat_id
+        description: "{{ doc('norad_cat_id') }}"
+        data_tests: [not_null]
+      - name: fleet_name
+        description: "{{ doc('fleet_name') }}"
+      - name: mission
+        description: "{{ doc('mission') }}"
+      - name: gp_id
+        data_tests: [unique, not_null]
+      - name: epoch_utc
+        description: "{{ doc('epoch_utc') }}"
+        meta: {unit: UTC}
+      - name: created_at_utc
+        description: "{{ doc('created_at_utc') }}"
+        meta: {unit: UTC}
+      - name: publication_lag_hours
+        description: "{{ doc('publication_lag_hours') }}"
+        meta: {unit: h}
+      - name: previous_epoch_utc
+        description: "{{ doc('previous_epoch_utc') }}"
+        meta: {unit: UTC}
+      - name: delta_t_hours
+        description: "{{ doc('delta_t_hours') }}"
+        meta: {unit: h}
+      - name: semi_major_axis_km
+        description: "{{ doc('semi_major_axis_km') }}"
+        meta: {unit: km}
+      - name: mean_altitude_km
+        description: "{{ doc('mean_altitude_km') }}"
+        meta: {unit: km}
+      - name: periapsis_alt_km
+        description: "{{ doc('periapsis_alt_km') }}"
+        meta: {unit: km}
+      - name: apoapsis_alt_km
+        description: "{{ doc('apoapsis_alt_km') }}"
+        meta: {unit: km}
+      - name: inclination_deg
+        description: "{{ doc('inclination_deg') }}"
+        meta: {unit: deg}
+      - name: eccentricity
+        description: "{{ doc('eccentricity') }}"
+        meta: {unit: "-"}
+      - name: raan_deg
+        description: "{{ doc('raan_deg') }}"
+        meta: {unit: deg}
+      - name: period_min
+        description: "{{ doc('period_min') }}"
+        meta: {unit: min}
+      - name: bstar
+        description: "{{ doc('bstar') }}"
+        meta: {unit: 1/earth radius}
+      - name: delta_a_m
+        description: "{{ doc('delta_a_m') }}"
+        meta: {unit: m}
+      - name: delta_a_rate_m_per_day
+        description: "{{ doc('delta_a_rate_m_per_day') }}"
+        meta: {unit: m/day}
+      - name: delta_v_equivalent_cm_s
+        description: "{{ doc('delta_v_equivalent_cm_s') }}"
+        meta: {unit: cm/s}
+
+  - name: fleet_status
+    description: >
+      Current snapshot of the fleet: one row per satellite with its profile and its latest element set.
+      No windows or precomputed aggregates: anything that depends on a period is computed in the dashboard.
+    columns:
+      - name: norad_cat_id
+        description: "{{ doc('norad_cat_id') }}"
+        data_tests: [unique, not_null]
+      - name: fleet_name
+        description: "{{ doc('fleet_name') }}"
+      - name: mission
+        description: "{{ doc('mission') }}"
+      - name: last_epoch_utc
+        description: "{{ doc('last_epoch_utc') }}"
+        meta: {unit: UTC}
+        data_tests: [not_null]     # todo satélite de la flota tiene al menos un juego
+      - name: last_published_at_utc
+        description: "{{ doc('last_published_at_utc') }}"
+        meta: {unit: UTC}
+      - name: mean_altitude_km
+        description: "{{ doc('mean_altitude_km') }}"
+        meta: {unit: km}
+      - name: periapsis_alt_km
+        description: "{{ doc('periapsis_alt_km') }}"
+        meta: {unit: km}
+      - name: apoapsis_alt_km
+        description: "{{ doc('apoapsis_alt_km') }}"
+        meta: {unit: km}
+      - name: inclination_deg
+        description: "{{ doc('inclination_deg') }}"
+        meta: {unit: deg}
+      - name: eccentricity
+        description: "{{ doc('eccentricity') }}"
+        meta: {unit: "-"}
+      - name: period_min
+        description: "{{ doc('period_min') }}"
+        meta: {unit: min}
+      - name: bstar
+        description: "{{ doc('bstar') }}"
+        meta: {unit: 1/earth radius}

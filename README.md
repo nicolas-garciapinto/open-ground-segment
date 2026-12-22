@@ -24,7 +24,8 @@ Space-Track API ──► landing (transient) ──► bronze (Parquet) ──�
 | **bronze** | What the source published, as received (all text) + audit columns | Parquet, hive-partitioned |
 | **staging** | One model per source table: types and names, no logic | dbt views |
 | **silver** | Reusable entities: `satellite`, `orbital_elements` | dbt tables |
-| **gold** | Use-case models (fleet monitoring first) | dbt tables |
+| **gold/core** | Bases shared by all use cases (current satellite, latest element sets) | dbt views |
+| **gold/<use case>** | Use-case models (fleet monitoring first) | dbt tables |
 
 ---
 
@@ -46,6 +47,10 @@ These are the decisions the project is built on. New sources follow the same pat
 - **Silver holds entities, not reports.** Silver keeps what exists in the source plus deterministic physical derivations (altitude, period). Anything that depends on a question (an area of interest, a time window, a threshold) belongs to gold.
 - **History is rebuildable.** `satellite` is a type-2 slowly changing dimension built from daily catalogue snapshots in bronze, not from stateful snapshots. Dropping the database and rebuilding reproduces the same history.
 - **One source of truth for the fleet.** `transform/seeds/fleet.csv` is both the ingestion parameter and the dbt seed.
+- **Derive from the primary measurement.** Physical quantities are computed from what the source actually measured (mean motion, 8 decimals), not from the derived values it publishes, which can be rounded (the published semi-major axis is rounded to the metre: too coarse to see drag).
+- **Gold measures, it does not judge.** Use-case models hold well-defined measurements (changes between consecutive element sets, with units). What counts as an event is decided later, on top, once it has been observed and validated.
+- **Reusable without over-building.** A model or column exists because a use case needs it. Precomputed windows and aggregates stay out unless several use cases share them; reusable bases live in `gold/core`.
+- **Semantics defined once.** Every measure is defined in one place (`transform/models/_definitions.md`) with its unit, method and caveats. dbt writes the definitions into the warehouse as column comments, so they travel with the data to the dashboard and to any other consumer. Column names carry the unit (`_km`, `_m`, `_cm_s`, `_hours`).
 
 ### Quality
 - **Contract tests** check that the source still means what we think: header constants (`EARTH`, `TEME`, `UTC`, `SGP4`), units (the semi-major axis recomputed from mean motion with Kepler's third law matches the published one to within 1 m), physical ranges.
