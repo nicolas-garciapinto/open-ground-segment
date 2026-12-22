@@ -13,9 +13,9 @@ Everything runs locally: Python for ingestion, Parquet for storage, DuckDB as th
 ## Architecture
 
 ```
-Space-Track API ──► landing (transient) ──► bronze (Parquet) ──► staging ──► silver ──► gold ──► dashboard
-                     raw JSON per run        publication log      typed       entities    use cases
-                     deleted on success      partitioned by day   & renamed   (reusable)
+Space-Track API ──► landing (transient) ──► bronze (Parquet) ──► staging ──► silver ──► gold ──► API ──► web app
+                     raw JSON per run        publication log      typed       entities    use cases  read-only  3D globe,
+                     deleted on success      partitioned by day   & renamed   (reusable)             serving    SGP4 in browser
 ```
 
 | Layer | What lives there | Materialization |
@@ -52,6 +52,12 @@ These are the decisions the project is built on. New sources follow the same pat
 - **Reusable without over-building.** A model or column exists because a use case needs it. Precomputed windows and aggregates stay out unless several use cases share them; reusable bases live in `gold/core`.
 - **Semantics defined once.** Every measure is defined in one place (`transform/models/_definitions.md`) with its unit, method and caveats. dbt writes the definitions into the warehouse as column comments, so they travel with the data to the dashboard and to any other consumer. Column names carry the unit (`_km`, `_m`, `_cm_s`, `_hours`).
 
+### Serving
+- **Consumers read gold through an API, never the file.** A small read-only API is the serving layer: the web app is its first consumer, and an agent or an MCP server would use the same contract. It also serves the semantic layer, so every screen can show what each measure means.
+- **Short-lived read-only connections.** DuckDB allows a single writer, so the API opens a read-only connection per request and returns 503 while dbt is writing, instead of hanging or blocking the pipeline.
+- **Propagate where you display.** The API serves element sets in the standard OMM format; the browser propagates them with SGP4 (the model they were fitted with), so positions move live without precomputing anything.
+- **A component library, not a one-off page.** The web app is built from small documented modules: data client, orbital mechanics, and visual components that know nothing about where their data comes from.
+
 ### Quality
 - **Contract tests** check that the source still means what we think: header constants (`EARTH`, `TEME`, `UTC`, `SGP4`), units (the semi-major axis recomputed from mean motion with Kepler's third law matches the published one to within 1 m), physical ranges.
 - **Completeness tests** catch silent failures: every fleet satellite has a current catalogue entry and recent element sets.
@@ -68,6 +74,14 @@ transform/              dbt project
   models/staging/       one folder per source
   models/silver/        reusable entities
   tests/                custom data tests
+api/                    read-only serving API (FastAPI)
+app/                    web app (Vite + TypeScript, globe.gl, satellite.js)
+  src/api/              the only module that talks to the API
+  src/orbit/            orbital mechanics in the browser (SGP4)
+  src/components/       reusable visual components (globe, time series, mission list, tables, definitions)
+  src/views/            screens that compose components: fleet, satellite
+  src/state/            shared data and viewer settings (thresholds, time range)
+  src/lib/              small helpers: time, formats, statistics
 notebooks/              exploration
 data/                   local only, not versioned (landing, bronze, warehouse.duckdb)
 ```
@@ -95,6 +109,13 @@ uv run dbt docs generate && uv run dbt docs serve           # lineage graph
 
 Explore the warehouse with the DuckDB UI, from `transform/`: `duckdb -ui ../data/warehouse.duckdb`.
 
+Web app (Node 20+), in two terminals:
+
+```bash
+uv run uvicorn api.main:app --reload --port 8000     # API, from the repository root
+cd app && npm install && npm run dev                 # app on http://localhost:5173
+```
+
 ---
 
 ## Roadmap
@@ -102,7 +123,9 @@ Explore the warehouse with the DuckDB UI, from `transform/`: `duckdb -ui ../data
 - [x] Space-Track ingestion (orbital element history and catalogue)
 - [x] Silver entities with versioning and tests
 - [ ] Fleet monitoring: manoeuvre detection, publication health
-- [ ] Dashboard inside the repository
+- [x] Serving API and 3D globe with live positions and ground tracks
+- [x] Fleet monitoring v1: fleet health and satellite views, thresholds as viewer settings, definitions on screen
+- [ ] Mission comparisons, ground-track swath, daily data health
 - [ ] More sources: conjunction messages and re-entries (Space-Track), image catalogues (Copernicus)
 
 ---

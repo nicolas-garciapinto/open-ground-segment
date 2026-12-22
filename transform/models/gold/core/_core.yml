@@ -37,3 +37,12 @@ models:
         description: "{{ doc('mean_altitude_km') }}"
       - name: bstar
         description: "{{ doc('bstar') }}"
+
+  - name: orbital_elements_current
+    description: Most recent element set of every satellite. One row per satellite. Input for propagating orbits to the present (positions, ground tracks).
+    columns:
+      - name: norad_cat_id
+        description: "{{ doc('norad_cat_id') }}"
+        data_tests: [unique, not_null]
+      - name: epoch_utc
+        description: "{{ doc('epoch_utc') }}"

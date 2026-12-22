@@ -5,9 +5,7 @@ with satellite as (
 ),
 
 last_elements as (
-    select *
-    from {{ ref('orbital_elements_latest') }}
-    qualify row_number() over (partition by norad_cat_id order by epoch_utc desc) = 1
+    select * from {{ ref('orbital_elements_current') }}
 ),
 
 last_publication as (
