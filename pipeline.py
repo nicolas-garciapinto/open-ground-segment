@@ -25,6 +25,7 @@ TRANSFORM = ROOT / "transform"
 
 # Ingestions in run order. New sources are added here and nowhere else.
 INGESTIONS: dict[str, list[str]] = {
+    "gfz": ["ingestion/load_gfz.py"],
     "spacetrack": ["ingestion/load_spacetrack.py"],
 }
 

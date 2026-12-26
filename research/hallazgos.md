@@ -17,3 +17,6 @@
 | 10 | Sentinel-3C muestra maniobras de puesta en órbita tras el lanzamiento | Gráfica de altura; lanzamiento 15-09-2026 | Confirmado (dato): puesta en órbita. **[cuantificar escalones con el histórico]** |
 | 11 | Space-Track tarda en publicar: mediana de 3,6–7,5 h entre época y publicación, máximo de 78 h | `publication_lag_hours`, cuaderno 03 | Confirmado (dato) |
 | 12 | La altura nominal de las misiones no es comparable con la medida | Fichas de misión | Confirmado: son definiciones distintas |
+| 13 | La tasa de caída de PAZ sigue a F10.7, incluida la rotación de 27 días: más rápida con F10.7 alto (oct-nov 2026), −3 a −5 m/día con F10.7 ~85 (finales de dic) | Cuaderno 05, sección 5 | Hipótesis: cuantificar con el histórico |
+| 14 | La tormenta del 11-05-2024 (Ap 271, la mayor desde 2013) cae dentro de la vida de casi toda la flota | Cuaderno 05, ranking de Ap | Pendiente: ver su huella en cada satélite tras cargar el histórico |
+| 15 | Los puntos sueltos de −20 a −55 m/día en PAZ no coinciden con tormentas: son ruido, sobre todo justo después de maniobras | Cuaderno 05, sección 5 | Hipótesis: el catálogo tendrá que filtrarlos |

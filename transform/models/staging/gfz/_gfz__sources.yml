@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: gfz
+    description: >
+      Bronce de GFZ Potsdam: índices de clima espacial desde 1932, una fila por día UT.
+      Un único fichero que se sobrescribe entero en cada carga (la fuente corrige hacia atrás). Todo como texto.
+    config:
+      meta:
+        external_location: "read_parquet('../data/bronze/gfz/{name}/data.parquet')"
+    tables:
+      - name: kp_ap_f107
+        description: Kp/ap cada 3 h, Ap diario, manchas solares y F10.7. Formato en https://kp.gfz.de/app/format/Kp_ap_Ap_SN_F107_format.txt
+        config:
+          loaded_at_field: "cast(_downloaded_at as timestamptz)"
+          freshness:
+            warn_after: {count: 2, period: day}
+            error_after: {count: 5, period: day}

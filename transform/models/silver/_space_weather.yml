@@ -1,0 +1,54 @@
+version: 2
+
+models:
+  - name: space_weather_daily
+    description: >
+      Entidad clima espacial diario (GFZ Potsdam). Una fila por día UT desde 1932.
+      Los últimos ~6 meses pueden cambiar en cada carga: la fuente corrige hacia atrás.
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "f107_obs_sfu is null or f107_obs_sfu >= 50"
+      - expression_is_true:
+          arguments:
+            expression: "ap_daily is null or ap_daily >= 0"
+    columns:
+      - name: day_utc
+        description: UT day the indices refer to.
+        data_tests: [unique, not_null]
+      - name: bartels_rotation
+        description: "{{ doc('bartels_rotation') }}"
+      - name: f107_obs_sfu
+        description: "{{ doc('f107_obs_sfu') }}"
+        meta: {unit: sfu}
+      - name: f107_adj_sfu
+        description: "{{ doc('f107_adj_sfu') }}"
+        meta: {unit: sfu}
+      - name: ap_daily
+        description: "{{ doc('ap_daily') }}"
+        meta: {unit: 2 nT}
+      - name: is_kp_definitive
+        description: "{{ doc('is_kp_definitive') }}"
+      - name: downloaded_at_utc
+        description: When this version of the day was downloaded from GFZ.
+
+  - name: geomagnetic_activity
+    description: >
+      Entidad actividad geomagnética (GFZ Potsdam). Una fila por tramo de 3 h UT, el grano propio de Kp y ap.
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "kp is null or kp between 0 and 9"
+    columns:
+      - name: interval_start_utc
+        description: Start of the 3-hour UT interval.
+        data_tests: [unique, not_null]
+      - name: interval_end_utc
+        description: End of the 3-hour UT interval (exclusive).
+      - name: kp
+        description: "{{ doc('kp') }}"
+      - name: ap
+        description: "{{ doc('ap') }}"
+        meta: {unit: 2 nT}
+      - name: is_kp_definitive
+        description: "{{ doc('is_kp_definitive') }}"
