@@ -50,6 +50,9 @@ select
     observation_epoch_utc,
     created_at_utc,
     (epoch(created_at_utc) - epoch(epoch_utc)) / 3600.0                         as publication_lag_hours,
+    -- Anomalía: publicado ANTES de su época. No puede ser una observación del pasado.
+    -- Visto solo en Landsat 8 (2013, 2016-2017); ¿órbitas predichas? Se conserva y se marca; gold no lo usa.
+    created_at_utc < epoch_utc                                                  as is_published_before_epoch,
 
     -- versiones de una misma observación (correcciones y republicaciones)
     row_number() over (

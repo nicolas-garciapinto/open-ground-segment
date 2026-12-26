@@ -44,7 +44,7 @@ select
     MEAN_ELEMENT_THEORY                 as mean_element_theory,
 
     -- auditoría
-    cast(creation_day as date)          as _creation_day,
+    cast(substr(CREATION_DATE,1,10) as date)   as _creation_day,
     cast(_ingested_at as timestamptz)   as _ingested_at
 
 from source

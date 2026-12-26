@@ -27,9 +27,6 @@ models:
     data_tests:
       - expression_is_true:
           arguments:
-            expression: "created_at_utc >= epoch_utc"
-      - expression_is_true:
-          arguments:
             expression: "eccentricity >= 0 and eccentricity < 1"
       - expression_is_true:
           arguments:
@@ -52,6 +49,11 @@ models:
         description: "{{ doc('created_at_utc') }}"
       - name: publication_lag_hours
         description: "{{ doc('publication_lag_hours') }}"
+      - name: is_published_before_epoch
+        description: >
+          Anomaly flag: the element set was published before its own epoch, so it cannot be an observation
+          of the past. Seen only for Landsat 8 (2013, hours ahead; 2016-2017, about ten days ahead, the same
+          epoch published several times). Possibly predicted orbits; unconfirmed. Kept here, excluded from gold.
       - name: semi_major_axis_km
         description: "{{ doc('semi_major_axis_km') }}"
       - name: semi_major_axis_published_km

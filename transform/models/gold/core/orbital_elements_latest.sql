@@ -27,3 +27,4 @@ select
     object_name_at_publication
 from {{ ref('orbital_elements') }}
 where is_latest_version
+ and not is_published_before_epoch
