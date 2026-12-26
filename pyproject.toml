@@ -18,6 +18,7 @@ dependencies = [
     "requests>=2.34.2",
     "skyfield>=1.55",
     "spacetrack>=2.1.0",
+    "truststore>=0.10.5",
     "uvicorn>=0.58.0",
 ]
 

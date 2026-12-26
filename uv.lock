@@ -2033,6 +2033,7 @@ dependencies = [
     { name = "requests" },
     { name = "skyfield" },
     { name = "spacetrack" },
+    { name = "truststore" },
     { name = "uvicorn" },
 ]
 
@@ -2055,6 +2056,7 @@ requires-dist = [
     { name = "requests", specifier = ">=2.34.2" },
     { name = "skyfield", specifier = ">=1.55" },
     { name = "spacetrack", specifier = ">=2.1.0" },
+    { name = "truststore", specifier = ">=0.10.5" },
     { name = "uvicorn", specifier = ">=0.58.0" },
 ]
 
