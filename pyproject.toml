@@ -3,6 +3,8 @@ name = "open-ground-segment"
 version = "0.1.0"
 description = "Local warehouse and web app that monitor a fleet of Earth-observation satellites with public data"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Nicolás García Pinto", email = "370618022+nicolas-garciapinto@users.noreply.github.com" }
 ]
