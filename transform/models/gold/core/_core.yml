@@ -1,8 +1,8 @@
 version: 2
 
 models:
-  - name: satellite_current
-    description: Current version of every fleet satellite. One row per satellite.
+  - name: dim_satellite
+    description: Satellites of the fleet, with the current version of their catalogue record. One row per satellite.
     columns:
       - name: norad_cat_id
         description: "{{ doc('norad_cat_id') }}"
@@ -11,38 +11,213 @@ models:
         description: "{{ doc('fleet_name') }}"
       - name: mission
         description: "{{ doc('mission') }}"
-      - name: catalog_version_since
-        description: Date of the catalogue snapshot where the current version first appeared.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_mission')
+                field: mission
+      - name: catalog_name
+        description: "{{ doc('catalog_name') }}"
+      - name: intl_designator
+        description: "{{ doc('intl_designator') }}"
+      - name: country_code
+        description: "{{ doc('country_code') }}"
+      - name: launch_site
+        description: "{{ doc('launch_site') }}"
+      - name: launch_date
+        description: "{{ doc('launch_date') }}"
+      - name: decay_date
+        description: "{{ doc('decay_date') }}"
+      - name: is_in_orbit
+        description: "{{ doc('is_in_orbit') }}"
+      - name: notes
+        description: What has to be known about this satellite before using its data. Written by us.
 
-  - name: orbital_elements_latest
-    description: Latest published version of every observation. One row per satellite and observation.
+  - name: dim_mission
+    description: Missions of the fleet, with what their satellites share. One row per mission.
+    columns:
+      - name: mission
+        description: "{{ doc('mission') }}"
+        data_tests: [unique, not_null]
+      - name: program
+        description: "{{ doc('program') }}"
+      - name: sensor
+        description: "{{ doc('sensor') }}"
+
+  - name: dim_date
+    description: UTC days, from 1932 (start of the space weather series) to the end of the current year. One row per day.
+    columns:
+      - name: day_utc
+        description: UTC day.
+        data_tests: [unique, not_null]
+      - name: year
+        description: Calendar year.
+      - name: month
+        description: Month of the year, from 1 to 12.
+      - name: day_of_year
+        description: Day of the year, from 1 to 366.
+      - name: days_from_equinox
+        description: >
+          Days to the closest equinox, before or after it (from 0 to about 93). The upper atmosphere is denser near the
+          equinoxes and thinner near the solstices. It uses fixed dates (20 March, 22 September), at most a day away from the real ones.
+        meta: {unit: days}
+      - name: bartels_rotation
+        description: "{{ doc('bartels_rotation') }}"
+      - name: bartels_day
+        description: "{{ doc('bartels_day') }}"
+
+  - name: fct_orbit_observation
+    description: >
+      Orbit observations of the fleet, in their latest published version. One row per satellite and observation.
+      Arithmetic between consecutive observations of the same satellite: no rules, no labels.
     data_tests:
-      - unique:
+      - expression_is_true:
           arguments:
-            column_name: "norad_cat_id || '|' || observation_epoch_utc"
+            expression: "delta_t_hours > 0 or delta_t_hours is null"
+      # Every orbit of the fleet is between 66 and 98 degrees. It also catches radians: 98 degrees would be 1.7.
+      - expression_is_true:
+          arguments:
+            expression: "inclination_deg between 60 and 100"
     columns:
       - name: gp_id
+        description: "{{ doc('gp_id') }}"
         data_tests: [unique, not_null]
       - name: norad_cat_id
         description: "{{ doc('norad_cat_id') }}"
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_satellite')
+                field: norad_cat_id
+      - name: epoch_day_utc
+        description: UTC day of epoch_utc.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: day_utc
+      - name: published_day_utc
+        description: UTC day of published_at_utc.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: day_utc
       - name: epoch_utc
         description: "{{ doc('epoch_utc') }}"
-      - name: observation_epoch_utc
-        description: "{{ doc('observation_epoch_utc') }}"
-      - name: created_at_utc
-        description: "{{ doc('created_at_utc') }}"
-      - name: semi_major_axis_km
-        description: "{{ doc('semi_major_axis_km') }}"
-      - name: mean_altitude_km
-        description: "{{ doc('mean_altitude_km') }}"
+        meta: {unit: UTC}
+      - name: published_at_utc
+        description: "{{ doc('published_at_utc') }}"
+        meta: {unit: UTC}
+      - name: publication_lag_hours
+        description: "{{ doc('publication_lag_hours') }}"
+        meta: {unit: h}
+      - name: previous_epoch_utc
+        description: "{{ doc('previous_epoch_utc') }}"
+        meta: {unit: UTC}
+      - name: delta_t_hours
+        description: "{{ doc('delta_t_hours') }}"
+        meta: {unit: h}
+      - name: mean_motion_rev_day
+        description: "{{ doc('mean_motion_rev_day') }}"
+        meta: {unit: rev/day}
+      - name: eccentricity
+        description: "{{ doc('eccentricity') }}"
+        meta: {unit: "-"}
+      - name: inclination_deg
+        description: "{{ doc('inclination_deg') }}"
+        meta: {unit: deg}
+      - name: raan_deg
+        description: "{{ doc('raan_deg') }}"
+        meta: {unit: deg}
+      - name: arg_of_perigee_deg
+        description: "{{ doc('arg_of_perigee_deg') }}"
+        meta: {unit: deg}
+      - name: mean_anomaly_deg
+        description: "{{ doc('mean_anomaly_deg') }}"
+        meta: {unit: deg}
       - name: bstar
         description: "{{ doc('bstar') }}"
+        meta: {unit: 1/earth radius}
+      - name: mean_motion_dot
+        description: "{{ doc('mean_motion_dot') }}"
+        meta: {unit: rev/day^2}
+      - name: mean_motion_ddot
+        description: "{{ doc('mean_motion_ddot') }}"
+        meta: {unit: rev/day^3}
+      - name: element_set_no
+        description: "{{ doc('element_set_no') }}"
+      - name: rev_at_epoch
+        description: "{{ doc('rev_at_epoch') }}"
+      - name: semi_major_axis_km
+        description: "{{ doc('semi_major_axis_km') }}"
+        meta: {unit: km}
+      - name: mean_altitude_km
+        description: "{{ doc('mean_altitude_km') }}"
+        meta: {unit: km}
+      - name: perigee_altitude_km
+        description: "{{ doc('perigee_altitude_km') }}"
+        meta: {unit: km}
+      - name: apogee_altitude_km
+        description: "{{ doc('apogee_altitude_km') }}"
+        meta: {unit: km}
+      - name: period_min
+        description: "{{ doc('period_min') }}"
+        meta: {unit: min}
+      - name: delta_a_m
+        description: "{{ doc('delta_a_m') }}"
+        meta: {unit: m}
+      - name: delta_a_rate_m_per_day
+        description: "{{ doc('delta_a_rate_m_per_day') }}"
+        meta: {unit: m/day}
+      - name: delta_v_equivalent_cm_s
+        description: "{{ doc('delta_v_equivalent_cm_s') }}"
+        meta: {unit: cm/s}
 
-  - name: orbital_elements_current
-    description: Most recent element set of every satellite. One row per satellite. Input for propagating orbits to the present (positions, ground tracks).
+  - name: fct_space_weather_daily
+    description: Daily space weather. One row per UTC day since 1932.
     columns:
-      - name: norad_cat_id
-        description: "{{ doc('norad_cat_id') }}"
-        data_tests: [unique, not_null]
-      - name: epoch_utc
-        description: "{{ doc('epoch_utc') }}"
+      - name: day_utc
+        description: UTC day the indices refer to.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: day_utc
+      - name: f107_obs_sfu
+        description: "{{ doc('f107_obs_sfu') }}"
+        meta: {unit: sfu}
+      - name: f107_adj_sfu
+        description: "{{ doc('f107_adj_sfu') }}"
+        meta: {unit: sfu}
+      - name: ap_daily
+        description: "{{ doc('ap_daily') }}"
+        meta: {unit: 2 nT}
+      - name: is_kp_definitive
+        description: "{{ doc('is_kp_definitive') }}"
+      - name: downloaded_at_utc
+        description: When this version of the day was downloaded from GFZ.
+
+  - name: fct_geomagnetic_activity
+    description: Geomagnetic activity. One row per 3-hour UTC interval since 1932.
+    columns:
+      - name: day_utc
+        description: UTC day of the interval.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: day_utc
+      - name: interval_start_utc
+        description: Start of the 3-hour UT interval.
+      - name: interval_end_utc
+        description: End of the 3-hour UT interval (exclusive).
+      - name: kp
+        description: "{{ doc('kp') }}"
+        meta: {unit: "-"}
+      - name: ap
+        description: "{{ doc('ap') }}"
+        meta: {unit: 2 nT}
+      - name: is_kp_definitive
+        description: "{{ doc('is_kp_definitive') }}"
