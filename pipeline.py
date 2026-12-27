@@ -14,6 +14,7 @@ failure, so this can be scheduled later without changes.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 TRANSFORM = ROOT / "transform"
+# Where bronze and the warehouse live. Every step gets it as an absolute path, so the staging views
+# built by dbt can be read from any folder.
+DATA = Path(os.environ.get("OGS_DATA_DIR") or ROOT / "data").resolve()
 
 # Ingestions in run order. New sources are added here and nowhere else.
 INGESTIONS: dict[str, list[str]] = {
@@ -33,7 +37,7 @@ INGESTIONS: dict[str, list[str]] = {
 def run_step(name: str, cmd: list[str], cwd: Path) -> None:
     print(f"\n=== {name} ===", flush=True)
     started = time.perf_counter()
-    result = subprocess.run(cmd, cwd=cwd)
+    result = subprocess.run(cmd, cwd=cwd, env={**os.environ, "OGS_DATA_DIR": DATA.as_posix()})
     elapsed = time.perf_counter() - started
     if result.returncode != 0:
         print(f"=== {name}: FAILED (exit {result.returncode}) after {elapsed:.0f}s ===")
@@ -68,7 +72,7 @@ def main() -> None:
             run_step(f"ingest · {name}", cmd, ROOT)
 
     if not args.skip_dbt:
-        # cwd = transform/ because profiles.yml points to ../data/warehouse.duckdb
+        # cwd = transform/: that is where the dbt project and profiles.yml are
         cmd = [dbt_executable(), "build", "--profiles-dir", "."]
         if args.select:
             cmd += ["--select", args.select]

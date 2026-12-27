@@ -98,6 +98,13 @@ SPACETRACK_USER=...
 SPACETRACK_PASSWORD=...
 
 uv sync
+uv run python pipeline.py                                       # everything: ingest, then dbt build
+```
+
+Or step by step:
+
+```bash
+uv run python ingestion/load_gfz.py                             # space weather
 uv run python ingestion/load_spacetrack.py                      # incremental (a new satellite loads its whole history)
 uv run python ingestion/load_spacetrack.py --since 2026-09-01   # rewrite from a publication date
 
@@ -107,7 +114,9 @@ uv run dbt source freshness
 uv run dbt docs generate && uv run dbt docs serve           # lineage graph
 ```
 
-Explore the warehouse with the DuckDB UI, from `transform/`: `duckdb -ui ../data/warehouse.duckdb`.
+Data goes to `data/`. To keep it somewhere else, set the environment variable `OGS_DATA_DIR` to an absolute path: ingestion, dbt and the API all read it.
+
+Explore the warehouse with the DuckDB UI: `duckdb -ui data/warehouse.duckdb`. The staging views read bronze directly; if the warehouse was built with `dbt build` instead of `pipeline.py`, they only resolve from `transform/`.
 
 Web app (Node 20+), in two terminals:
 

@@ -6,8 +6,7 @@
 -- These are questions for a person, not pass/fail tests: the thresholds below only keep the output
 -- short and are not project rules. Permanent contracts live in transform/tests.
 --
--- Only silver and gold are read. The staging views point to bronze with a path relative to
--- transform/, so they do not resolve from the repository root.
+-- Only silver and gold are read.
 
 
 -- ============================================================================================

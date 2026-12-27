@@ -11,6 +11,7 @@ Detalle importante: DuckDB solo admite un proceso escribiendo. Abrimos una conex
 POR PETICIÓN y la cerramos al terminar, así `dbt build` puede escribir entre una petición y otra.
 Si dbt está escribiendo justo en ese momento, la API responde 503 en lugar de quedarse colgada.
 """
+import os
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -20,7 +21,8 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import RedirectResponse
 
-WAREHOUSE = Path(__file__).resolve().parents[1] / "data" / "warehouse.duckdb"
+DATA = Path(os.environ.get("OGS_DATA_DIR") or Path(__file__).resolve().parents[1] / "data")
+WAREHOUSE = DATA / "warehouse.duckdb"
 
 app = FastAPI(title="open-ground-segment API", version="0.1.0")
 

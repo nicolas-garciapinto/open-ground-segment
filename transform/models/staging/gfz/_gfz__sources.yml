@@ -7,7 +7,7 @@ sources:
       Un único fichero que se sobrescribe entero en cada carga (la fuente corrige hacia atrás). Todo como texto.
     config:
       meta:
-        external_location: "read_parquet('../data/bronze/gfz/{name}/data.parquet')"
+        external_location: "read_parquet('{{ env_var('OGS_DATA_DIR', '../data') }}/bronze/gfz/{name}/data.parquet')"
     tables:
       - name: kp_ap_f107
         description: Kp/ap cada 3 h, Ap diario, manchas solares y F10.7. Formato en https://kp.gfz.de/app/format/Kp_ap_Ap_SN_F107_format.txt

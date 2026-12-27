@@ -4,5 +4,6 @@ ground_segment:
   outputs:
     dev:
       type: duckdb
-      path: ../data/warehouse.duckdb   # relativo a transform/: el fichero de base de datos
+      # OGS_DATA_DIR: the data folder, as an absolute path. pipeline.py sets it. Without it, relative to transform/.
+      path: "{{ env_var('OGS_DATA_DIR', '../data') }}/warehouse.duckdb"
       threads: 4
