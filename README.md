@@ -59,7 +59,7 @@ These are the decisions the project is built on. New sources follow the same pat
 - **A component library, not a one-off page.** The web app is built from small documented modules: data client, orbital mechanics, and visual components that know nothing about where their data comes from.
 
 ### Quality
-- **Contract tests** check that the source still means what we think: header constants (`EARTH`, `TEME`, `UTC`, `SGP4`), units (the semi-major axis recomputed from mean motion with Kepler's third law matches the published one to within 1 m), physical ranges.
+- **Contract tests** check that the source still means what we think: header constants (`EARTH`, `TEME`, `UTC`, `SGP4`), units (the semi-major axis recomputed from mean motion with Kepler's third law matches the published one to within 1 m; perigee and apogee, to within 100 m). They assume nothing about the orbit: the fleet can hold satellites in low, geostationary, equatorial or highly elliptical orbits.
 - **Completeness tests** catch silent failures: every fleet satellite has a current catalogue entry and recent element sets.
 - **Freshness checks** on the sources, run by `pipeline.py` between ingestion and `dbt build`.
 
@@ -134,6 +134,7 @@ cd app && npm install && npm run dev                 # app on http://localhost:5
 - [ ] Fleet monitoring: manoeuvre detection, publication health
 - [x] Serving API and 3D globe with live positions and ground tracks
 - [x] Fleet monitoring v1: fleet health and satellite views, thresholds as viewer settings, definitions on screen
+- [ ] Stability checks per satellite: learn each one's own stable baseline (altitude, inclination) and flag when it drifts away from it, with no fixed ranges per orbit type
 - [ ] Mission comparisons, ground-track swath, daily data health
 - [ ] More sources: conjunction messages and re-entries (Space-Track), image catalogues (Copernicus)
 
