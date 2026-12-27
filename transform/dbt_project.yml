@@ -26,15 +26,20 @@ models:
     gold:
       +persist_docs: {relation: true, columns: true}
       core:
-        +schema: gold_core      # bases reutilizables por todos los casos de uso
-        +materialized: view     # delgadas: no duplican datos
+        +schema: gold_core      # hechos y dimensiones, comunes a todos los casos de uso
+        +materialized: view     # las tablas lo dicen en su modelo
       fleet_monitoring:
         +schema: gold_fleet_monitoring
-        +materialized: table    # las lee el cuadro de mando
+        +materialized: view     # una vista ancha sobre gold_core
 
 seeds:
   ground_segment:
     +schema: seeds
+
+# The semantic layer as two tables in gold_core (macros/semantic_catalogue.sql)
+on-run-end:
+  - "{{ create_semantic_column() }}"
+  - "{{ create_semantic_relationship() }}"
 
 flags:
   send_anonymous_usage_stats: false
