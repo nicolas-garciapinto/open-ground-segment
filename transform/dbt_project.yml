@@ -35,6 +35,7 @@ models:
 seeds:
   ground_segment:
     +schema: seeds
+    +full_refresh: true     # recreate the table on every run: by default dbt only empties it, and a change of columns fails
 
 # The semantic layer as two tables in gold_core (macros/semantic_catalogue.sql)
 on-run-end:
