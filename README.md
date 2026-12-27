@@ -63,6 +63,29 @@ uv run uvicorn api.main:app --reload --port 8000     # API, from the repository 
 cd app && npm install && npm run dev                 # app on http://localhost:5173
 ```
 
+### Try it without a Space-Track account
+
+`make_synthetic_bronze.py` invents a few weeks of data for the whole fleet, with the format of the real sources, in `data_synthetic/`. Your real data in `data/` is not touched. **The numbers are made up**, launch dates included: they show how the platform works, not how the satellites are.
+
+```bash
+uv sync
+uv run python scripts/make_synthetic_bronze.py
+export OGS_DATA_DIR=data_synthetic                       # this terminal now works on the invented data
+uv run python pipeline.py --only-dbt
+uv run pytest                                            # API and validation script
+uv run uvicorn api.main:app --port 8000                  # and the web app, as above
+unset OGS_DATA_DIR                                       # back to data/
+```
+
+In PowerShell, the variable is set and removed like this:
+
+```powershell
+$env:OGS_DATA_DIR = "data_synthetic"
+Remove-Item Env:OGS_DATA_DIR
+```
+
+Dates are relative to today: generate the data again if you build another day. GitHub Actions does the same on every push (`.github/workflows/ci.yml`).
+
 ### Choosing your fleet
 
 1. Edit `transform/seeds/fleet.csv`: one row per satellite, with its NORAD catalogue number, the name you want to see, its mission and optional notes.
@@ -84,7 +107,7 @@ uv run dbt build                                                       # seeds, 
 uv run dbt docs generate && uv run dbt docs serve                      # lineage graph
 ```
 
-Data goes to `data/`. To keep it somewhere else, set the environment variable `OGS_DATA_DIR` to an absolute path: ingestion, dbt and the API all read it.
+Data goes to `data/`. To keep it somewhere else, set the environment variable `OGS_DATA_DIR` (an absolute path, if you run dbt by hand): ingestion, dbt and the API all read it.
 
 To explore the warehouse: `duckdb -ui data/warehouse.duckdb`. Close it before building, because DuckDB allows a single writing process. The staging views read bronze directly; if the warehouse was built with `dbt build` instead of `pipeline.py`, they only resolve from `transform/`.
 
@@ -132,6 +155,7 @@ New sources and models follow the same rules.
 - **Contracts with the source:** constants of the header, units (the semi-major axis recomputed with Kepler's third law matches the published one to within 1 m) and columns in their place.
 - **Completeness:** every satellite of the fleet is in the last catalogue snapshot and has recent element sets, and space weather has no missing days or intervals. A late start or an empty month only warn, because the source can cause them.
 - **Documentation:** a column without a definition, or a measure without a unit, fails the build.
+- **Continuous integration:** every push builds and tests everything on synthetic data, with no secrets.
 - **Freshness:** `pipeline.py` stops before building if a source is more than 5 days old.
 
 ---
@@ -148,7 +172,8 @@ transform/              dbt project
   tests/                contracts and completeness checks
 api/                    read-only API (FastAPI)
 app/                    web app (Vite + TypeScript, globe.gl, satellite.js)
-scripts/                validation of the loaded history
+scripts/                synthetic data, and validation of the loaded history
+tests/                  the API and the validation script, on whatever warehouse is built
 research/               direction, mission sheets, manoeuvres and findings
 data/                   local only, not versioned
 ```
@@ -176,7 +201,6 @@ data/                   local only, not versioned
 - [ ] Ingestion: stop asking for a satellite after its re-entry date (today, loading one that re-entered more than a year ago stops with an error)
 - [ ] Ingestion: compare the number of loaded publications with the one Space-Track declares
 - [ ] Recent elements test: a satellite the source loses for a few days should warn, not stop the build
-- [ ] Synthetic bronze and continuous integration, so the project can be tried without an account
 - [ ] Types of the app generated from the API
 
 **More sources**
