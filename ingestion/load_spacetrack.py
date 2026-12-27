@@ -1,45 +1,42 @@
+"""Loads Space-Track into bronze, by satellite and by day: incremental and idempotent.
+
+Bronze is the record of what Space-Track has PUBLISHED about each satellite. Every satellite is
+independent: it has its own watermark (the last publication day it has loaded), so adding one to the
+fleet loads only its history, and reloading one does not touch the others.
+
+Two different granularities, on purpose:
+  · What is REQUESTED and rewritten: satellite × publication day.
+  · How it is STORED: one partition per satellite and month (norad=/creation_month=). One per day would
+    be about 70,000 tiny files for DuckDB to open on every read. Writing merges: the days that come in
+    the answer replace the ones that were there; the rest of the month is kept.
+
+The partition keys are not named like the columns (DuckDB is case-insensitive: NORAD_CAT_ID and
+norad_cat_id would clash).
+
+A satellite's history never has holes: nothing is requested beyond its watermark without filling what
+lies in between, and an empty answer for a long period stops the load.
+
+    uv run python ingestion/load_spacetrack.py
+        Incremental. Each satellite from its last loaded day (it may have been partial). A satellite
+        with nothing loaded (just added to the fleet) loads its whole history, from its launch.
+    uv run python ingestion/load_spacetrack.py --norad 43215 --norad 39634
+        The same, only for those satellites.
+    uv run python ingestion/load_spacetrack.py --since 2024-05-01 [--until 2024-05-31] [--norad ...]
+        Rewrites those publication days (every satellite, or the given ones).
+
+Output
+  landing/spacetrack/<class>/run=<run>.json                              emptied when the load ends well
+  bronze/spacetrack/gp_history/norad=<id>/creation_month=YYYY-MM/part.parquet
+  bronze/spacetrack/satcat/snapshot_date=YYYY-MM-DD/part.parquet
 """
-Ingesta de Space-Track a bronce, por satélite y por días, incremental e idempotente.
 
-Idea
-----
-Bronce es el registro de lo que Space-Track ha PUBLICADO para cada satélite.
-Cada satélite es independiente: tiene su propia marca de agua (el último día
-de publicación que tiene cargado), así que añadir un satélite a la flota solo
-carga la historia de ese satélite, y recargar uno no toca a los demás.
+from __future__ import annotations
 
-Dos granularidades distintas, a propósito:
-  · Lo que se PIDE y se reescribe: satélite × día de publicación.
-  · Cómo se GUARDA: una partición por satélite y mes (norad=/creation_month=).
-    Particionar por día serían ~70.000 ficheros diminutos que DuckDB tendría que
-    abrir en cada lectura. Al escribir se fusiona: los días que trae la respuesta
-    sustituyen a los que había; el resto del mes se conserva.
-
-Las claves de partición no se llaman como columnas (DuckDB no distingue
-mayúsculas: NORAD_CAT_ID y norad_cat_id chocarían).
-
-Modos
------
-  uv run python ingestion/load_spacetrack.py
-      Incremental. Cada satélite desde su último día cargado (pudo quedar a medias).
-      Un satélite sin nada cargado (recién añadido a la flota) carga toda su
-      historia, desde su fecha de lanzamiento.
-  uv run python ingestion/load_spacetrack.py --norad 43215 --norad 39634
-      Lo mismo, solo para esos satélites.
-  uv run python ingestion/load_spacetrack.py --desde 2024-05-01 [--hasta 2024-05-31] [--norad ...]
-      Reescribe esos días de publicación (todos los satélites o los indicados).
-
-Salida
-------
-  data/landing/spacetrack/<clase>/run=<marca>.json                         zona de carga: se vacía al terminar bien
-  data/bronze/spacetrack/gp_history/norad=<id>/creation_month=AAAA-MM/part.parquet
-  data/bronze/spacetrack/satcat/snapshot_date=AAAA-MM-DD/part.parquet
-"""
 import argparse
 import csv
 import json
 import os
-import shutil
+import sys
 import time
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
@@ -51,174 +48,172 @@ import spacetrack.operators as op
 from dotenv import load_dotenv
 from spacetrack import SpaceTrackClient
 
-RAIZ = Path(__file__).resolve().parents[1]
-FLOTA = RAIZ / "transform" / "seeds" / "fleet.csv"
-LANDING = RAIZ / "data" / "landing" / "spacetrack"  # zona de carga temporal: el histórico ya lo guarda Space-Track
-BRONCE = RAIZ / "data" / "bronze" / "spacetrack"
-GP = BRONCE / "gp_history"
+from common import BRONZE, LANDING, ROOT, LoadError, empty_landing, with_audit, with_retries, write_parquet
 
-# Tamaño de cada petición. Buscar por CREATION_DATE es lento en Space-Track, así que se trocea:
-DIAS_POR_PETICION_GRUPO = 7      # varios satélites a la vez (el incremental diario)
-DIAS_POR_PETICION_SATELITE = 365  # un satélite solo (su historia): ~1.500 juegos al año
-PAUSA_S = 3              # Space-Track limita a 30 peticiones/minuto y 300/hora
-TIMEOUT_S = 180          # el cliente trae 30 s por defecto; una consulta al histórico puede tardar más
-REINTENTOS = 3
+FLEET = ROOT / "transform" / "seeds" / "fleet.csv"
+LANDING_SPACETRACK = LANDING / "spacetrack"
+GP_HISTORY = BRONZE / "spacetrack" / "gp_history"
+SATCAT = BRONZE / "spacetrack" / "satcat"
+
+# Size of each request. Searching by CREATION_DATE is slow in Space-Track, so it is split:
+DAYS_PER_REQUEST_GROUP = 7        # several satellites at once (the daily incremental)
+DAYS_PER_REQUEST_SATELLITE = 365  # one satellite alone (its history): about 1,500 element sets a year
+LONG_RANGE_DAYS = 31              # longer ranges go satellite by satellite
+MIN_DAYS_WITH_DATA = 30           # one satellite with nothing published for this long is a failed answer
+                                  # (the longest real gap seen is 14 days)
+PAUSE_S = 3                       # Space-Track allows 30 requests per minute and 300 per hour
+TIMEOUT_S = 180                   # the client's default is 30 s; a query on the history can take longer
+NETWORK_ERRORS = (httpx2.TransportError,)  # timeouts and dropped connections
 
 
-def leer_norads() -> list[int]:
-    with open(FLOTA, newline="", encoding="utf-8") as f:
-        return [int(fila["norad_cat_id"]) for fila in csv.DictReader(f)]
+def read_fleet() -> list[int]:
+    with open(FLEET, newline="", encoding="utf-8") as f:
+        return [int(row["norad_cat_id"]) for row in csv.DictReader(f)]
 
 
-def ultimo_dia_cargado(norad: int) -> date | None:
-    """La marca de agua de cada satélite es su propio dato: el último día de su mes más reciente."""
-    meses = sorted((GP / f"norad={norad}").glob("creation_month=*/part.parquet"))
-    if not meses:
+def last_loaded_day(norad: int) -> date | None:
+    """Each satellite's watermark is its own data: the last day of its most recent month."""
+    months = sorted((GP_HISTORY / f"norad={norad}").glob("creation_month=*/part.parquet"))
+    if not months:
         return None
-    dias = pd.read_parquet(meses[-1], columns=["CREATION_DATE"])["CREATION_DATE"].str[:10]
-    return date.fromisoformat(dias.max())
+    days = pd.read_parquet(months[-1], columns=["CREATION_DATE"])["CREATION_DATE"].str[:10]
+    return date.fromisoformat(days.max())
 
 
-def guardar_landing(clase: str, marca: str, registros: list[dict]) -> None:
-    """Deja la respuesta tal cual llegó. Si la ejecución falla, aquí queda lo recibido para investigarlo."""
-    carpeta = LANDING / clase
-    carpeta.mkdir(parents=True, exist_ok=True)
-    (carpeta / f"run={marca}.json").write_text(json.dumps(registros), encoding="utf-8")
+def save_landing(kind: str, run: str, records: list[dict]) -> None:
+    """Leaves the answer as it came. If the run fails, this is what there is to investigate."""
+    folder = LANDING_SPACETRACK / kind
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"run={run}.json").write_text(json.dumps(records), encoding="utf-8")
 
 
-def sobrescribir_particion(carpeta: Path, df: pd.DataFrame) -> None:
-    """Escribe en un temporal y lo cambia de sitio de golpe: nunca queda una partición a medias."""
-    carpeta.mkdir(parents=True, exist_ok=True)
-    temporal = carpeta / "part.parquet.tmp"
-    df.to_parquet(temporal, index=False)
-    os.replace(temporal, carpeta / "part.parquet")
+def merge_partition(target: Path, new: pd.DataFrame) -> None:
+    """The days in the answer replace the ones that were there; the other days of the month stay.
+    A day that is not in the answer is not touched: an empty answer never deletes data."""
+    if target.exists():
+        old = pd.read_parquet(target)
+        new_days = set(new["CREATION_DATE"].str[:10])
+        old = old[~old["CREATION_DATE"].str[:10].isin(new_days)]
+        new = pd.concat([old, new], ignore_index=True)
+    write_parquet(new.sort_values(["CREATION_DATE", "GP_ID"], ignore_index=True), target)
 
 
-def fusionar_particion(carpeta: Path, nuevo: pd.DataFrame) -> None:
-    """Los días que trae la respuesta sustituyen a los que había; los demás días del mes se quedan.
-    Un día que no viene en la respuesta no se toca: no borramos datos por una respuesta vacía."""
-    destino = carpeta / "part.parquet"
-    if destino.exists():
-        viejo = pd.read_parquet(destino)
-        dias_nuevos = set(nuevo["CREATION_DATE"].str[:10])
-        viejo = viejo[~viejo["CREATION_DATE"].str[:10].isin(dias_nuevos)]
-        nuevo = pd.concat([viejo, nuevo], ignore_index=True)
-    sobrescribir_particion(carpeta, nuevo.sort_values(["CREATION_DATE", "GP_ID"], ignore_index=True))
+def load_satcat(st: SpaceTrackClient, norads: list[int], now: datetime, run: str) -> dict[int, date]:
+    """Daily snapshot of the catalogue. Returns each satellite's launch date: where its history starts."""
+    records = with_retries(
+        lambda: st.satcat(norad_cat_id=norads, current="Y", timeout=TIMEOUT_S), "satcat", NETWORK_ERRORS
+    )
+    save_landing("satcat", run, records)
+
+    # An incomplete snapshot would replace today's good one, and silver would not notice who is missing.
+    missing = set(norads) - {int(r["NORAD_CAT_ID"]) for r in records}
+    if missing:
+        raise LoadError(f"satcat: {sorted(missing)} not in the answer; the snapshot is not written")
+
+    df = with_audit(pd.DataFrame(records), "space-track", f"satcat norad_cat_id={len(norads)} ids", now)
+    write_parquet(df, SATCAT / f"snapshot_date={now.date()}" / "part.parquet")
+    print(f"satcat: {len(records)} satellites")
+    return {int(r["NORAD_CAT_ID"]): date.fromisoformat(r["LAUNCH"]) for r in records if r.get("LAUNCH")}
 
 
-def auditar(df: pd.DataFrame, peticion: str, ahora: str) -> pd.DataFrame:
-    df = df.copy()
-    df["_source"] = "space-track"
-    df["_request"] = peticion
-    df["_ingested_at"] = ahora
-    return df
+def start_day(norad: int, launch: date | None, since: date | None) -> date:
+    """First day to request. Never later than the watermark (or than the launch, if nothing is loaded):
+    starting later would leave a hole that no incremental load would ever fill."""
+    complete_until = last_loaded_day(norad) or launch
+    if complete_until is None:
+        raise LoadError(f"{norad}: nothing loaded and no launch date in the catalogue; unknown start of its history")
+    if since is None:
+        return complete_until
+    if since > complete_until:
+        print(f"  {norad}: only complete until {complete_until}; starting there instead of {since}")
+        return complete_until
+    return max(since, launch) if launch else since  # nothing is published before the launch
 
 
-def pedir_con_reintentos(peticion, descripcion: str):
-    """Reintenta si se agota el tiempo, esperando cada vez más (30 s, 60 s...)."""
-    for intento in range(1, REINTENTOS + 1):
-        try:
-            return peticion()
-        except httpx2.TimeoutException:
-            if intento == REINTENTOS:
-                raise
-            espera = 30 * intento
-            print(f"  {descripcion}: sin respuesta en {TIMEOUT_S} s (intento {intento}/{REINTENTOS}); reintento en {espera} s")
-            time.sleep(espera)
-
-
-def cargar_satcat(st: SpaceTrackClient, norads: list[int], hoy: date, marca: str, ahora: str) -> dict[int, date]:
-    """Foto diaria del catálogo. Devuelve la fecha de lanzamiento de cada satélite: ahí empieza su historia."""
-    registros = st.satcat(norad_cat_id=norads, current="Y")
-    guardar_landing("satcat", marca, registros)
-    df = auditar(pd.DataFrame(registros), f"satcat norad_cat_id={len(norads)} ids", ahora)
-    sobrescribir_particion(BRONCE / "satcat" / f"snapshot_date={hoy}", df)
-    faltan = set(norads) - {int(r["NORAD_CAT_ID"]) for r in registros}
-    print(f"satcat: {len(registros)} satélites" + (f"  ¡FALTAN {sorted(faltan)}!" if faltan else ""))
-    return {int(r["NORAD_CAT_ID"]): date.fromisoformat(r["LAUNCH"]) for r in registros if r.get("LAUNCH")}
-
-
-def planificar(norads: list[int], lanzamientos: dict[int, date], desde: date | None, hoy: date) -> dict[date, list[int]]:
-    """Desde qué día hay que pedir cada satélite. Agrupa los que empiezan el mismo día para pedirlos juntos."""
-    plan: dict[date, list[int]] = defaultdict(list)
+def plan(norads: list[int], launches: dict[int, date], since: date | None) -> dict[date, list[int]]:
+    """Which day each satellite starts from. The ones that share it are requested together."""
+    groups: dict[date, list[int]] = defaultdict(list)
     for norad in norads:
-        if desde:
-            inicio = desde
-        else:
-            inicio = ultimo_dia_cargado(norad) or lanzamientos.get(norad)
-            if inicio is None:
-                print(f"  {norad}: sin datos ni fecha de lanzamiento; se omite")
-                continue
-        plan[inicio].append(norad)
-    for inicio, grupo in sorted(plan.items()):
-        print(f"  desde {inicio}: {grupo}")
-    return plan
+        groups[start_day(norad, launches.get(norad), since)].append(norad)
+    return dict(sorted(groups.items()))
 
 
-def cargar_gp_history(st: SpaceTrackClient, norads: list[int], desde: date, hasta: date, marca: str, ahora: str) -> None:
-    dias_por_peticion = DIAS_POR_PETICION_SATELITE if len(norads) == 1 else DIAS_POR_PETICION_GRUPO
-    inicio = desde
-    while inicio <= hasta:
-        fin = min(inicio + timedelta(days=dias_por_peticion - 1), hasta)
-        # Intervalo semiabierto [inicio, fin + 1 día): incluye el día "fin" entero
-        rango = op.inclusive_range(inicio, fin + timedelta(days=1))
-        registros = pedir_con_reintentos(
-            lambda: st.gp_history(norad_cat_id=norads, creation_date=rango, orderby="creation_date asc", timeout=TIMEOUT_S),
-            f"gp_history {inicio}..{fin}",
+def load_gp_history(st: SpaceTrackClient, norads: list[int], since: date, until: date, now: datetime, run: str) -> None:
+    days_per_request = DAYS_PER_REQUEST_SATELLITE if len(norads) == 1 else DAYS_PER_REQUEST_GROUP
+    start = since
+    while start <= until:
+        end = min(start + timedelta(days=days_per_request - 1), until)
+        # Up to the day after, to include the whole of `end`
+        creation_date = op.inclusive_range(start, end + timedelta(days=1))
+        records = with_retries(
+            lambda: st.gp_history(
+                norad_cat_id=norads, creation_date=creation_date, orderby="creation_date asc", timeout=TIMEOUT_S
+            ),
+            f"gp_history {start}..{end}",
+            NETWORK_ERRORS,
         )
-        guardar_landing("gp_history", f"{marca}_{inicio}_{fin}_{norads[0]}", registros)
+        save_landing("gp_history", f"{run}_{start}_{end}_{norads[0]}", records)
 
-        df = pd.DataFrame(registros)
+        df = pd.DataFrame(records)
         if not df.empty:
-            # El rango inclusivo puede traer filas justo a las 00:00:00 del día siguiente: fuera
-            df = df[df["CREATION_DATE"].str[:10] <= fin.isoformat()]
-        peticion = f"gp_history norad_cat_id={','.join(map(str, norads))} creation_date={inicio}..{fin}"
+            # The range is inclusive: drop rows published at exactly 00:00:00 of the following day
+            df = df[df["CREATION_DATE"].str[:10] <= end.isoformat()]
+
+        # The next chunk would move the watermark past this one, and it would never be requested again.
+        if df.empty and len(norads) == 1 and (end - start).days + 1 >= MIN_DAYS_WITH_DATA:
+            raise LoadError(f"{norads[0]}: empty answer for {start}..{end}; run again to continue from there")
 
         if not df.empty:
-            df = auditar(df, peticion, ahora)
-            claves = [df["NORAD_CAT_ID"].astype(int), df["CREATION_DATE"].str[:7]]
-            for (norad, mes), del_mes in df.groupby(claves):
-                fusionar_particion(GP / f"norad={norad}" / f"creation_month={mes}", del_mes)
-        print(f"  {inicio} → {fin}  {len(df):>6} juegos  ({len(norads)} satélites)")
-        inicio = fin + timedelta(days=1)
-        time.sleep(PAUSA_S)
+            request = f"gp_history norad_cat_id={','.join(map(str, norads))} creation_date={start}..{end}"
+            df = with_audit(df, "space-track", request, now)
+            keys = [df["NORAD_CAT_ID"].astype(int), df["CREATION_DATE"].str[:7]]
+            for (norad, month), rows in df.groupby(keys):
+                merge_partition(GP_HISTORY / f"norad={norad}" / f"creation_month={month}" / "part.parquet", rows)
+        print(f"  {start}..{end}  {len(df):>6} element sets  ({len(norads)} satellites)", flush=True)
+        start = end + timedelta(days=1)
+        time.sleep(PAUSE_S)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--norad", type=int, action="append", help="solo este satélite (repetible); por defecto, toda la flota")
-    parser.add_argument("--desde", type=date.fromisoformat, help="reescribe desde este día de publicación (AAAA-MM-DD)")
-    parser.add_argument("--hasta", type=date.fromisoformat, help="hasta este día incluido (por defecto, hoy)")
+    parser.add_argument("--norad", type=int, action="append", help="only this satellite (repeatable); default: the fleet")
+    parser.add_argument("--since", type=date.fromisoformat, help="rewrite from this publication day (YYYY-MM-DD)")
+    parser.add_argument("--until", type=date.fromisoformat, help="up to and including this day (default: today)")
     args = parser.parse_args()
 
-    hoy = datetime.now(timezone.utc).date()
-    hasta = args.hasta or hoy
-    flota = leer_norads()
-    norads = args.norad or flota
-    fuera = set(norads) - set(flota)
-    if fuera:
-        print(f"Aviso: {sorted(fuera)} no están en la flota (fleet.csv): se cargan, pero silver los ignorará")
+    load_dotenv(ROOT / ".env")
+    user, password = os.environ.get("SPACETRACK_USER"), os.environ.get("SPACETRACK_PASSWORD")
+    if not user or not password:
+        raise LoadError("SPACETRACK_USER and SPACETRACK_PASSWORD are not set (.env at the repository root)")
 
-    load_dotenv(RAIZ / ".env")
-    ahora = datetime.now(timezone.utc).isoformat()
-    marca = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    now = datetime.now(timezone.utc)
+    run = now.strftime("%Y%m%dT%H%M%SZ")
+    until = args.until or now.date()
+    fleet = read_fleet()
+    norads = args.norad or fleet
+    outside = set(norads) - set(fleet)
+    if outside:
+        print(f"Warning: {sorted(outside)} not in fleet.csv: they are loaded, but dbt build fails until they are added")
 
-    with SpaceTrackClient(identity=os.environ["SPACETRACK_USER"], password=os.environ["SPACETRACK_PASSWORD"]) as st:
-        # La foto del catálogo es siempre de toda la flota: una foto parcial pisaría la del día
-        lanzamientos = cargar_satcat(st, sorted(set(flota) | set(norads)), hoy, marca, ahora)
-        print(f"Plan ({'reescritura' if args.desde else 'incremental'}) hasta {hasta}:")
-        for inicio, grupo in sorted(planificar(norads, lanzamientos, args.desde, hoy).items()):
-            if (hasta - inicio).days > 31:
-                # Un tramo largo (historia, reescritura amplia) va satélite a satélite, en trozos de un año
-                for norad in grupo:
-                    cargar_gp_history(st, [norad], inicio, hasta, marca, ahora)
-            else:
-                cargar_gp_history(st, grupo, inicio, hasta, marca, ahora)
+    with SpaceTrackClient(identity=user, password=password) as st:
+        # Always the whole fleet: a partial snapshot would replace the one of the day
+        launches = load_satcat(st, sorted(set(fleet) | set(norads)), now, run)
+        groups = plan(norads, launches, args.since)
+        print(f"Plan ({'rewrite' if args.since else 'incremental'}) until {until}:")
+        for start, group in groups.items():
+            print(f"  from {start}: {group}")
+        for start, group in groups.items():
+            # Long ranges (history, wide rewrites) go satellite by satellite, in one-year chunks
+            batches = [[norad] for norad in group] if (until - start).days > LONG_RANGE_DAYS else [group]
+            for batch in batches:
+                load_gp_history(st, batch, start, until, now, run)
 
-    # Solo si todo ha ido bien: el bronce ya tiene los datos, la zona de carga sobra
-    shutil.rmtree(LANDING, ignore_errors=True)
-    print("Listo.")
+    empty_landing(LANDING_SPACETRACK)
+    print("Done.")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except LoadError as error:
+        sys.exit(f"ERROR: {error}")

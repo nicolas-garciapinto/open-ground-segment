@@ -55,7 +55,7 @@ def main() -> None:
     mode.add_argument("--only-dbt", action="store_true", help="skip ingestion")
     mode.add_argument("--skip-dbt", action="store_true", help="ingest only")
     parser.add_argument("--select", help="dbt selector, passed to dbt build")
-    parser.add_argument("--since", help="YYYY-MM-DD, passed to the Space-Track loader as --desde")
+    parser.add_argument("--since", help="YYYY-MM-DD, passed to the Space-Track loader")
     args = parser.parse_args()
 
     started = time.perf_counter()
@@ -64,7 +64,7 @@ def main() -> None:
         for name, script in INGESTIONS.items():
             cmd = [sys.executable, *script]
             if name == "spacetrack" and args.since:
-                cmd += ["--desde", args.since]
+                cmd += ["--since", args.since]
             run_step(f"ingest · {name}", cmd, ROOT)
 
     if not args.skip_dbt:

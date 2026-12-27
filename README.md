@@ -98,8 +98,8 @@ SPACETRACK_USER=...
 SPACETRACK_PASSWORD=...
 
 uv sync
-uv run python ingestion/load_spacetrack.py                  # incremental (first run loads 90 days)
-uv run python ingestion/load_spacetrack.py --desde 2026-09-01   # backfill from a date
+uv run python ingestion/load_spacetrack.py                      # incremental (a new satellite loads its whole history)
+uv run python ingestion/load_spacetrack.py --since 2026-09-01   # rewrite from a publication date
 
 cd transform
 uv run dbt build                                            # seeds, models and tests
