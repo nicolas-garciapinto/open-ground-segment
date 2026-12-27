@@ -39,19 +39,19 @@ export interface FleetSatellite {
   last_epoch_utc: string;
   last_published_at_utc: string;
   mean_altitude_km: number;
-  periapsis_alt_km: number;
-  apoapsis_alt_km: number;
+  perigee_altitude_km: number;
+  apogee_altitude_km: number;
   inclination_deg: number;
   eccentricity: number;
   period_min: number;
   bstar: number;
 }
 
-/** Una fila de gold_fleet_monitoring.orbit_measurements (columnas que usa la app). */
+/** One row of gold_core.fct_orbit_observation (the columns the app uses). */
 export interface Measurement {
   norad_cat_id: number;
   epoch_utc: string;
-  created_at_utc: string;
+  published_at_utc: string;
   publication_lag_hours: number;
   delta_t_hours: number | null;
   mean_altitude_km: number;
@@ -62,7 +62,6 @@ export interface Measurement {
 
 export interface Status {
   data_as_of_utc: string;
-  warehouse_built_at_utc: string;
 }
 
 /** Definición de una columna, desde la capa semántica. */
@@ -70,6 +69,7 @@ export interface ColumnDefinition {
   column: string;
   type: string;
   definition: string | null;
+  unit: string | null;
 }
 
 async function getJson<T>(path: string): Promise<T> {

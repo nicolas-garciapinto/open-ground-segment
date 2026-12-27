@@ -16,8 +16,6 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import duckdb
-from datetime import datetime, timezone
-
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import RedirectResponse
 
@@ -53,25 +51,23 @@ def raiz():
 
 @app.get("/api/status")
 def status() -> dict:
-    """Frescura del warehouse: última publicación cargada y cuándo se construyó el fichero."""
-    fila = filas("select max(created_at_utc) as data_as_of from gold_fleet_monitoring.orbit_measurements")[0]
-    built = datetime.fromtimestamp(WAREHOUSE.stat().st_mtime, tz=timezone.utc)
-    return {"data_as_of_utc": fila["data_as_of"], "warehouse_built_at_utc": built.replace(tzinfo=None)}
+    """Data freshness: the last publication loaded."""
+    return filas("select max(published_at_utc) as data_as_of_utc from gold_core.fct_orbit_observation")[0]
 
 
 @app.get("/api/measurements")
 def measurements(
-    days: int = Query(90, ge=1, le=3650, description="Días hacia atrás desde la última época de cada satélite"),
+    days: int = Query(90, ge=1, le=36500, description="Días hacia atrás desde la última época de cada satélite"),
     norad: int | None = Query(None, description="Un satélite; sin él, toda la flota"),
 ) -> list[dict]:
-    """Serie de medidas orbitales (gold_fleet_monitoring.orbit_measurements) en una ventana."""
+    """Series of orbit measurements (gold_core.fct_orbit_observation) in a window."""
     return filas("""
         with m as (
             select *, max(epoch_utc) over (partition by norad_cat_id) as last_epoch
-            from gold_fleet_monitoring.orbit_measurements
+            from gold_core.fct_orbit_observation
             where ? is null or norad_cat_id = ?
         )
-        select norad_cat_id, epoch_utc, created_at_utc, publication_lag_hours,
+        select norad_cat_id, epoch_utc, published_at_utc, publication_lag_hours,
                delta_t_hours, mean_altitude_km, delta_a_m, delta_a_rate_m_per_day, delta_v_equivalent_cm_s
         from m
         where epoch_utc >= last_epoch - to_days(?)
@@ -82,7 +78,15 @@ def measurements(
 @app.get("/api/fleet")
 def fleet() -> list[dict]:
     """Foto actual de la flota (gold_fleet_monitoring.fleet_status)."""
-    return filas("select * from gold_fleet_monitoring.fleet_status order by mission, fleet_name")
+    return filas("""
+        select norad_cat_id, fleet_name, catalog_name, intl_designator, program, mission, sensor,
+               country_code, launch_site, launch_date, is_in_orbit, notes,
+               last_epoch_utc, last_published_at_utc,
+               mean_altitude_km, perigee_altitude_km, apogee_altitude_km,
+               inclination_deg, eccentricity, period_min, bstar
+        from gold_fleet_monitoring.fleet_status
+        order by mission, fleet_name
+    """)
 
 
 @app.get("/api/elements/current")
@@ -111,8 +115,9 @@ def elements_current() -> list[dict]:
             e.mean_motion_dot                              as "MEAN_MOTION_DOT",
             e.mean_motion_ddot                             as "MEAN_MOTION_DDOT",
             s.mission                                      as "MISSION"
-        from gold_core.orbital_elements_current e
-        join gold_core.satellite_current s using (norad_cat_id)
+        from gold_core.fct_orbit_observation e
+        join gold_core.dim_satellite s using (norad_cat_id)
+        qualify row_number() over (partition by e.norad_cat_id order by e.epoch_utc desc) = 1
         order by s.mission, s.fleet_name
     """)
 
@@ -120,16 +125,17 @@ def elements_current() -> list[dict]:
 @app.get("/api/dictionary/{schema}/{table}")
 def dictionary(schema: str, table: str) -> list[dict]:
     """
-    La capa semántica: definición de cada columna, tal como la escribió dbt (persist_docs).
-    Solo se pueden consultar esquemas de gold.
+    The semantic layer: definition and unit of each column (gold_core.semantic_column, written by dbt).
+    Only gold schemas can be queried.
     """
     if not schema.startswith("gold_"):
         raise HTTPException(status_code=404, detail="Solo se exponen esquemas de gold")
     resultado = filas("""
-        select column_name as column, data_type as type, comment as definition
-        from duckdb_columns()
-        where schema_name = ? and table_name = ?
-        order by column_index
+        select c.column_name as column, c.data_type as type, s.definition, s.unit
+        from duckdb_columns() c
+        left join gold_core.semantic_column s using (schema_name, table_name, column_name)
+        where c.schema_name = ? and c.table_name = ?
+        order by c.column_index
     """, [schema, table])
     if not resultado:
         raise HTTPException(status_code=404, detail=f"No existe {schema}.{table}")

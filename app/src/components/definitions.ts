@@ -3,7 +3,7 @@
  *
  * Cualquier elemento con data-def="esquema.tabla.columna" abre, al pulsarlo, la definición que dbt
  * escribió en el warehouse (servida por /api/dictionary). Se descarga una vez por tabla.
- * Uso: infoButton("gold_fleet_monitoring.orbit_measurements.delta_a_m", "Δa") devuelve el botón (i).
+ * Uso: infoButton("gold_core.fct_orbit_observation.delta_a_m", "Δa") devuelve el botón (i).
  */
 import { api, type ColumnDefinition } from "../api/client";
 import { esc } from "../lib/html";
@@ -43,6 +43,7 @@ async function open(button: HTMLElement): Promise<void> {
     popover.innerHTML = `
       <p class="def-name mono">${esc(column)} <span class="muted">${esc(def?.type ?? "")}</span></p>
       <p>${esc(def?.definition ?? "No definition yet.")}</p>
+      ${def?.unit ? `<p>Unit: <span class="mono">${esc(def.unit)}</span></p>` : ""}
       <p class="muted mono">${esc(schema)}.${esc(table)}</p>`;
   } catch (e) {
     if (popover) popover.innerHTML = `<p class="error">${esc((e as Error).message)}</p>`;

@@ -18,7 +18,7 @@ import { esc } from "../lib/html";
 
 const RANGES = [7, 30, 90, 365];
 const GROUND_ALT_KM = 5;
-const OM = "gold_fleet_monitoring.orbit_measurements";
+const OM = "gold_core.fct_orbit_observation";
 const FS = "gold_fleet_monitoring.fleet_status";
 
 export async function mountSatelliteView(root: HTMLElement, norad: number, navigate: (hash: string) => void): Promise<() => void> {
@@ -79,8 +79,8 @@ export async function mountSatelliteView(root: HTMLElement, norad: number, navig
           <h2 class="h2">Current orbit <span class="mono muted small">epoch ${fmtUtc(utc(sat.last_epoch_utc))} UTC</span></h2>
           ${statGrid([
             { label: "Mean altitude", value: sat.mean_altitude_km.toFixed(2), unit: "km", info: infoButton(`${FS}.mean_altitude_km`, "mean altitude") },
-            { label: "Perigee", value: sat.periapsis_alt_km.toFixed(1), unit: "km", info: infoButton(`${FS}.periapsis_alt_km`, "perigee") },
-            { label: "Apogee", value: sat.apoapsis_alt_km.toFixed(1), unit: "km", info: infoButton(`${FS}.apoapsis_alt_km`, "apogee") },
+            { label: "Perigee", value: sat.perigee_altitude_km.toFixed(1), unit: "km", info: infoButton(`${FS}.perigee_altitude_km`, "perigee") },
+            { label: "Apogee", value: sat.apogee_altitude_km.toFixed(1), unit: "km", info: infoButton(`${FS}.apogee_altitude_km`, "apogee") },
             { label: "Inclination", value: sat.inclination_deg.toFixed(3), unit: "°", info: infoButton(`${FS}.inclination_deg`, "inclination") },
             { label: "Period", value: sat.period_min.toFixed(2), unit: "min", info: infoButton(`${FS}.period_min`, "period") },
             { label: "BSTAR", value: sat.bstar.toExponential(1), unit: "1/R⊕", info: infoButton(`${FS}.bstar`, "BSTAR") },
@@ -161,7 +161,7 @@ export async function mountSatelliteView(root: HTMLElement, norad: number, navig
   const globe = new GlobeView(root.querySelector("#globe")!, { altitude: 2.2 });
   const dayStart = new Date(); dayStart.setUTCHours(0, 0, 0, 0);
   const ground = orbit.track(dayStart, new Date(dayStart.getTime() + 86_400_000), 30).map((p) => ({ ...p, altKm: GROUND_ALT_KM }));
-  const half = (orbit.periodMin / 2) * 60_000;
+  const half = (sat.period_min / 2) * 60_000;
   const tick = () => {
     const now = new Date();
     const p = orbit.positionAt(now);

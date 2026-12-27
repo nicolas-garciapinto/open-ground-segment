@@ -16,13 +16,14 @@ import { fmtDeltaA } from "../lib/format";
 import { missionColor } from "../lib/missions";
 import { esc } from "../lib/html";
 
-const STALE_HOURS = 48;
 const HEADING_MS = 6 * 60_000; // trayectoria dibujada delante de cada satélite: sus próximos 6 minutos
-const OM = "gold_fleet_monitoring.orbit_measurements";
+const OM = "gold_core.fct_orbit_observation";
 const FS = "gold_fleet_monitoring.fleet_status";
 
 type Tone = "fresh" | "warn" | "stale";
-const tone = (ageH: number, s: Settings): Tone => (ageH > STALE_HOURS ? "stale" : ageH > s.freshHours ? "warn" : "fresh");
+/** One setting for both limits: a satellite is stale at twice the age that still counts as fresh. */
+const staleHours = (s: Settings): number => 2 * s.freshHours;
+const tone = (ageH: number, s: Settings): Tone => (ageH > staleHours(s) ? "stale" : ageH > s.freshHours ? "warn" : "fresh");
 
 export async function mountFleetView(root: HTMLElement, navigate: (hash: string) => void): Promise<() => void> {
   root.innerHTML = `<p class="muted pad">Loading fleet…</p>`;
@@ -74,13 +75,13 @@ export async function mountFleetView(root: HTMLElement, navigate: (hash: string)
     const ages = fleet.map((f) => hoursSince(f.last_epoch_utc, now));
     const recent = measurements.filter((m) => utc(m.epoch_utc).getTime() >= weekAgo);
     const jumps7d = recent.filter((m) => m.delta_a_m !== null && Math.abs(m.delta_a_m) > s.jumpMeters);
-    const stale = fleet.filter((_, i) => ages[i] > STALE_HOURS);
+    const stale = fleet.filter((_, i) => ages[i] > staleHours(s));
     const name = (norad: number) => fleet.find((f) => f.norad_cat_id === norad)?.fleet_name ?? String(norad);
 
     const kpis: Kpi[] = [
       { label: "Satellites tracked", value: String(fleet.length), note: `${fleet.filter((f) => f.is_in_orbit).length} in orbit` },
       { label: "Fresh data", value: `${ages.filter((a) => a <= s.freshHours).length} / ${fleet.length}`, note: `newest element set < ${s.freshHours} h`, tone: "fresh", info: infoButton(`${FS}.last_epoch_utc`, "last epoch") },
-      { label: `No data > ${STALE_HOURS} h`, value: String(stale.length), note: stale.map((f) => f.fleet_name).join(", ") || "none", tone: stale.length ? "stale" : "default" },
+      { label: `No data > ${staleHours(s)} h`, value: String(stale.length), note: stale.map((f) => f.fleet_name).join(", ") || "none", tone: stale.length ? "stale" : "default" },
       { label: "Median publication lag · 7 d", value: `${median(recent.map((m) => m.publication_lag_hours)).toFixed(1)} h`, note: "epoch → published", info: infoButton(`${OM}.publication_lag_hours`, "publication lag") },
       { label: `Jumps above ${fmtDeltaA(s.jumpMeters).replace("+", "")} · 7 d`, value: String(jumps7d.length), note: [...new Set(jumps7d.map((m) => name(m.norad_cat_id)))].join(", ") || "none", tone: jumps7d.length ? "warn" : "default", info: infoButton(`${OM}.delta_a_m`, "Δa") },
     ];

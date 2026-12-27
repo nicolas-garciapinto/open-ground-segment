@@ -19,7 +19,6 @@ export class Orbit {
   readonly name: string;
   readonly mission: string;
   readonly epoch: Date;
-  readonly periodMin: number;
   private readonly satrec: satellite.SatRec;
 
   constructor(omm: Omm) {
@@ -27,7 +26,6 @@ export class Orbit {
     this.name = omm.OBJECT_NAME;
     this.mission = omm.MISSION;
     this.epoch = new Date(omm.EPOCH + "Z");
-    this.periodMin = 1440 / omm.MEAN_MOTION;
     // satellite.js espera el OMM tal cual; los campos extra (MISSION) se ignoran.
     this.satrec = satellite.json2satrec(omm as unknown as satellite.OMMJsonObject);
   }

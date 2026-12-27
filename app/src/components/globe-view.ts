@@ -12,6 +12,7 @@
  *   destroy()             libera el contexto WebGL (llamar al salir de la vista).
  */
 import Globe from "globe.gl";
+import { esc } from "../lib/html";
 
 const EARTH_RADIUS_KM = 6371;
 
@@ -26,7 +27,6 @@ export interface Marker extends TrackPoint {
   label: string;
   color: string;
   selected: boolean;
-  dimmed?: boolean;
   /** Próximas posiciones, de ahora en adelante: la trayectoria que se dibuja delante del satélite. */
   heading?: TrackPoint[];
 }
@@ -166,10 +166,10 @@ export class GlobeView {
    */
   private renderSatellite(m: Marker): HTMLElement {
     const el = document.createElement("button");
-    el.className = "sat-marker" + (m.selected ? " selected" : "") + (m.dimmed ? " dimmed" : "");
+    el.className = "sat-marker" + (m.selected ? " selected" : "");
     el.style.setProperty("--color", m.color);
     el.setAttribute("aria-label", m.label);
-    el.innerHTML = `<span class="label">${m.label}</span><span class="dot"></span>`;
+    el.innerHTML = `<span class="label">${esc(m.label)}</span><span class="dot"></span>`;
     el.style.pointerEvents = "auto";
     el.onclick = () => this.selectCallback(m.id);
     return el;

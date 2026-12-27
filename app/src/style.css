@@ -104,7 +104,6 @@ input[type=range] { accent-color: var(--warn); width: 140px; }
 .sat-marker::before { content: ""; position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; } /* zona de clic */
 .sat-marker.selected .dot { width: 12px; height: 12px; }
 .sat-marker.selected .label { opacity: 1; font-weight: 600; bottom: 14px; }
-.sat-marker.dimmed { opacity: .35; }
 /* Punta de flecha al final de la trayectoria inmediata */
 .sat-tip { position: relative; width: 0; height: 0; pointer-events: none; }
 .sat-tip svg { position: absolute; left: 0; top: 0; width: 12px; height: 12px; transform: translate(-50%, -50%); fill: none; stroke: var(--color); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 2px #000); }
