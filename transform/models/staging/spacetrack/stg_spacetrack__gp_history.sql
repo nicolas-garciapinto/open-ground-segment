@@ -10,13 +10,12 @@ select
 
     -- tiempo: válido (época) y de registro (publicación). Ambos en UTC.
     cast(EPOCH as timestamp)            as epoch_utc,
-    cast(CREATION_DATE as timestamp)    as created_at_utc,
+    cast(CREATION_DATE as timestamp)    as published_at_utc,
 
     -- identificación tal como venía en esa publicación
     OBJECT_NAME                         as object_name,
     OBJECT_ID                           as intl_designator,
     OBJECT_TYPE                         as object_type,
-    RCS_SIZE                            as rcs_size,
 
     -- elementos orbitales medios (SGP4)
     cast(MEAN_MOTION as double)         as mean_motion_rev_day,
@@ -31,11 +30,10 @@ select
     cast(ELEMENT_SET_NO as integer)     as element_set_no,
     cast(REV_AT_EPOCH as integer)       as rev_at_epoch,
 
-    -- derivados que ya calcula Space-Track
+    -- derived by Space-Track: only for the contract tests, we compute our own in silver
     cast(SEMIMAJOR_AXIS as double)      as semi_major_axis_published_km,
-    cast(PERIOD as double)              as period_min,
-    cast(APOAPSIS as double)            as apoapsis_alt_km,
-    cast(PERIAPSIS as double)           as periapsis_alt_km,
+    cast(APOAPSIS as double)            as apogee_altitude_published_km,
+    cast(PERIAPSIS as double)           as perigee_altitude_published_km,
 
     -- cabecera: siempre debería ser igual; se testea y no pasa a silver
     CENTER_NAME                         as center_name,
@@ -44,7 +42,6 @@ select
     MEAN_ELEMENT_THEORY                 as mean_element_theory,
 
     -- auditoría
-    cast(substr(CREATION_DATE,1,10) as date)   as _creation_day,
     cast(_ingested_at as timestamptz)   as _ingested_at
 
 from source

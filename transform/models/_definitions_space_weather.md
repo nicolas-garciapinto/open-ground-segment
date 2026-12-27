@@ -1,7 +1,7 @@
-{# Definiciones de clima espacial. Mismo mecanismo que _definitions.md: se definen una vez y viajan a DuckDB. #}
+{# Space weather definitions. Same mechanism as _definitions.md. #}
 
 {% docs f107_obs_sfu %}
-Observed solar radio flux at 10.7 cm, measured daily at local noon in Penticton (Canada), in solar flux units (1 sfu = 10⁻²² W m⁻² Hz⁻¹). A proxy for the Sun's extreme ultraviolet, which heats the thermosphere: higher F10.7 means a denser upper atmosphere and more drag. Around 65–70 at solar minimum, above 200 near maximum. Use this one for atmospheric studies: it is the flux that actually reaches the Earth.
+Observed solar radio flux at 10.7 cm, measured daily at local noon in Penticton (Canada), in solar flux units (1 sfu = 10⁻²² W m⁻² Hz⁻¹). A proxy for the Sun's extreme ultraviolet, which heats the thermosphere: higher F10.7 means a denser upper atmosphere and more drag. Around 65–70 at solar minimum, above 200 near maximum. Use this one for atmospheric studies: it is the flux that actually reaches the Earth. It is one measurement a day: a solar flare at that moment contaminates the value of the whole day (seen: 400.7 on 30 July 2024, and above 500 before 2013). The value is kept as published; look at the days around it before using a peak.
 {% enddocs %}
 
 {% docs f107_adj_sfu %}
@@ -21,9 +21,13 @@ Daily mean of the eight 3-hour ap values (the Ap index). The usual single number
 {% enddocs %}
 
 {% docs is_kp_definitive %}
-True when GFZ has published the definitive Kp/ap for the day. Provisional values (roughly the last two months) can still change in later loads. F10.7 has no such flag.
+True when GFZ has published the definitive Kp/ap for the day. Provisional values (about the last two months) can still change in later loads. F10.7 has no such flag.
 {% enddocs %}
 
 {% docs bartels_rotation %}
 Bartels rotation number: consecutive 27-day periods since 8 February 1832, the Sun's rotation as seen from the Earth. Active regions return every rotation, so F10.7 and storms tend to repeat with this period.
+{% enddocs %}
+
+{% docs bartels_day %}
+Day within the Bartels rotation, from 1 to 27.
 {% enddocs %}

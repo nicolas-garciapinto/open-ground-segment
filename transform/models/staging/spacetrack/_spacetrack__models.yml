@@ -11,7 +11,7 @@ models:
         data_tests: [not_null]
       - name: epoch_utc
         data_tests: [not_null]
-      - name: created_at_utc
+      - name: published_at_utc
         data_tests: [not_null]
       # Si alguna de estas cambia, Space-Track ha cambiado el significado del dato: hay que enterarse.
       - name: center_name
@@ -28,7 +28,11 @@ models:
           - accepted_values: {arguments: {values: ['SGP4']}}
 
   - name: stg_spacetrack__satcat
-    description: Fotos diarias del catálogo para los satélites de la flota.
+    description: Daily catalogue snapshots of every satellite in bronze. One row per satellite and snapshot.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "norad_cat_id || '|' || snapshot_date"
     columns:
       - name: norad_cat_id
-        data_tests: [not_null]
+        description: "{{ doc('norad_cat_id') }}"

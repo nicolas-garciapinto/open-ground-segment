@@ -17,7 +17,7 @@ sources:
             warn_after: {count: 2, period: day}
             error_after: {count: 5, period: day}
       - name: satcat
-        description: Ficha de catálogo de cada satélite de la flota. Una foto completa por día de ingesta (snapshot_date).
+        description: Catalogue record of every satellite in bronze. One full snapshot per ingestion day (snapshot_date).
         config:
           meta:
             external_location: "read_parquet('{{ env_var('OGS_DATA_DIR', '../data') }}/bronze/spacetrack/satcat/*/*.parquet', hive_partitioning = true, union_by_name = true)"

@@ -1,4 +1,6 @@
--- Una fila por publicación de un juego de elementos orbitales (todas las versiones).
+-- One row per publication of an orbital element set (every version).
+-- Grouping republications and numbering versions stays in silver: it answers "is this the same observation?",
+-- which is the identity of the entity, not a use case.
 with elements as (
     select
         *,
@@ -21,14 +23,14 @@ flagged as (
             else 1
         end as starts_new_observation
     from elements
-    window w as (partition by norad_cat_id order by epoch_utc, created_at_utc)
+    window w as (partition by norad_cat_id order by epoch_utc, published_at_utc)
 ),
 
 observations as (
     select
         *,
         sum(starts_new_observation) over (
-            partition by norad_cat_id order by epoch_utc, created_at_utc
+            partition by norad_cat_id order by epoch_utc, published_at_utc
             rows between unbounded preceding and current row
         ) as observation_seq
     from flagged
@@ -48,18 +50,18 @@ select
     -- bitemporal
     epoch_utc,
     observation_epoch_utc,
-    created_at_utc,
-    (epoch(created_at_utc) - epoch(epoch_utc)) / 3600.0                         as publication_lag_hours,
+    published_at_utc,
+    (epoch(published_at_utc) - epoch(epoch_utc)) / 3600.0                       as publication_lag_hours,
     -- Anomalía: publicado ANTES de su época. No puede ser una observación del pasado.
     -- Visto solo en Landsat 8 (2013, 2016-2017); ¿órbitas predichas? Se conserva y se marca; gold no lo usa.
-    created_at_utc < epoch_utc                                                  as is_published_before_epoch,
+    published_at_utc < epoch_utc                                                as is_published_before_epoch,
 
     -- versiones de una misma observación (correcciones y republicaciones)
     row_number() over (
-        partition by norad_cat_id, observation_epoch_utc order by created_at_utc, gp_id
+        partition by norad_cat_id, observation_epoch_utc order by published_at_utc, gp_id
     )                                                                           as version_number,
     row_number() over (
-        partition by norad_cat_id, observation_epoch_utc order by created_at_utc desc, gp_id desc
+        partition by norad_cat_id, observation_epoch_utc order by published_at_utc desc, gp_id desc
     ) = 1                                                                       as is_latest_version,
 
     -- elementos
@@ -78,10 +80,10 @@ select
     -- derivados físicos
     semi_major_axis_km,
     semi_major_axis_km - {{ var('earth_radius_km') }}                           as mean_altitude_km,
+    semi_major_axis_km * (1 - eccentricity) - {{ var('earth_radius_km') }}      as perigee_altitude_km,
+    semi_major_axis_km * (1 + eccentricity) - {{ var('earth_radius_km') }}      as apogee_altitude_km,
+    1440 / mean_motion_rev_day                                                  as period_min,
     semi_major_axis_published_km,
-    period_min,
-    apoapsis_alt_km,
-    periapsis_alt_km,
 
     -- contexto de esa publicación (aquí se conserva que 100690 se llamó FLEX)
     object_name                                                                 as object_name_at_publication

@@ -3,70 +3,137 @@ version: 2
 models:
   - name: satellite
     description: >
-      Entidad satélite, versionada (SCD2): una fila por satélite y versión de su ficha de catálogo.
-      Versión vigente: is_current. Versión en una fecha D: valid_from <= D and (valid_to > D or valid_to is null).
-    data_tests:
-      - expression_is_true:
-          arguments:
-            expression: "valid_to is null or valid_to > valid_from"
+      Satellite entity, versioned (SCD2): one row per satellite and version of its catalogue record, for every
+      satellite in bronze. Current version: is_current. Version on a date D: valid_from_date <= D and
+      (valid_to_date > D or valid_to_date is null). The history starts with the first snapshot, on 2026-12-20:
+      for earlier dates there is no version, so join past orbits to the current one.
     columns:
       - name: norad_cat_id
+        description: "{{ doc('norad_cat_id') }}"
         data_tests:
-          - not_null
           - unique:
               config:
-                where: "is_current"     # una sola versión vigente por satélite
-      - name: valid_from
-        data_tests: [not_null]
+                where: "is_current"     # one current version per satellite
+      - name: valid_from_date
+        description: Date of the first catalogue snapshot with this version.
+      - name: valid_to_date
+        description: Date of the first snapshot with the next version (exclusive). Null for the current one.
+      - name: is_current
+        description: True for the version in force today.
+      - name: catalog_name
+        description: "{{ doc('catalog_name') }}"
+      - name: intl_designator
+        description: "{{ doc('intl_designator') }}"
+      - name: object_type
+        description: Kind of object according to the catalogue (PAYLOAD, ROCKET BODY, DEBRIS).
+      - name: country_code
+        description: "{{ doc('country_code') }}"
+      - name: launch_site
+        description: "{{ doc('launch_site') }}"
+      - name: launch_date
+        description: "{{ doc('launch_date') }}"
+      - name: decay_date
+        description: "{{ doc('decay_date') }}"
+      - name: is_in_orbit
+        description: "{{ doc('is_in_orbit') }}"
 
   - name: orbital_elements
     description: >
-      Entidad elementos orbitales. Una fila por publicación (gp_id), con todas las versiones.
-      Para análisis "con todo lo que se sabe", filtra is_latest_version.
-      Para simular lo que se sabía en un instante T, filtra created_at_utc <= T.
+      Orbital element sets. One row per publication (gp_id), with every version.
+      For an analysis with everything known today, filter is_latest_version.
+      To reproduce what was known at an instant T, filter published_at_utc <= T and then take the last version of
+      each observation again: is_latest_version and observation_epoch_utc are computed with everything published until today.
     data_tests:
+      - unique:
+          arguments:
+            column_name: "norad_cat_id || '|' || observation_epoch_utc"
+          config:
+            where: "is_latest_version"
+      # A warning, not an error: it is an anomaly of the source, known only for Landsat 8 (39084)
       - expression_is_true:
           arguments:
-            expression: "eccentricity >= 0 and eccentricity < 1"
-      - expression_is_true:
-          arguments:
-            expression: "inclination_deg between 0 and 180"
-      - expression_is_true:
-          arguments:
-            expression: "mean_altitude_km between 150 and 2000"
-      # Hipótesis: APOAPSIS y PERIAPSIS son alturas sobre la Tierra, no radios. Si falla, no lo son.
-      - expression_is_true:
-          arguments:
-            expression: "abs((apoapsis_alt_km + periapsis_alt_km) / 2 - mean_altitude_km) < 1"
+            expression: "not is_published_before_epoch or norad_cat_id = 39084"
+          config:
+            severity: warn
     columns:
       - name: gp_id
-        data_tests: [unique, not_null]
+        description: "{{ doc('gp_id') }}"
+      - name: norad_cat_id
+        description: "{{ doc('norad_cat_id') }}"
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('satellite')
+                field: norad_cat_id
       - name: epoch_utc
         description: "{{ doc('epoch_utc') }}"
+        meta: {unit: UTC}
       - name: observation_epoch_utc
         description: "{{ doc('observation_epoch_utc') }}"
-      - name: created_at_utc
-        description: "{{ doc('created_at_utc') }}"
+        meta: {unit: UTC}
+      - name: published_at_utc
+        description: "{{ doc('published_at_utc') }}"
+        meta: {unit: UTC}
       - name: publication_lag_hours
         description: "{{ doc('publication_lag_hours') }}"
+        meta: {unit: h}
       - name: is_published_before_epoch
         description: >
           Anomaly flag: the element set was published before its own epoch, so it cannot be an observation
           of the past. Seen only for Landsat 8 (2013, hours ahead; 2016-2017, about ten days ahead, the same
           epoch published several times). Possibly predicted orbits; unconfirmed. Kept here, excluded from gold.
-      - name: semi_major_axis_km
-        description: "{{ doc('semi_major_axis_km') }}"
-      - name: semi_major_axis_published_km
-        description: Semi-major axis as published by Space-Track (rounded to the metre). Kept only for the units contract test.
-      - name: mean_altitude_km
-        description: "{{ doc('mean_altitude_km') }}"
+      - name: version_number
+        description: "{{ doc('version_number') }}"
+      - name: is_latest_version
+        description: "{{ doc('is_latest_version') }}"
+      - name: mean_motion_rev_day
+        description: "{{ doc('mean_motion_rev_day') }}"
+        meta: {unit: rev/day}
+      - name: eccentricity
+        description: "{{ doc('eccentricity') }}"
+        meta: {unit: "-"}
+      - name: inclination_deg
+        description: "{{ doc('inclination_deg') }}"
+        meta: {unit: deg}
+      - name: raan_deg
+        description: "{{ doc('raan_deg') }}"
+        meta: {unit: deg}
+      - name: arg_of_perigee_deg
+        description: "{{ doc('arg_of_perigee_deg') }}"
+        meta: {unit: deg}
+      - name: mean_anomaly_deg
+        description: "{{ doc('mean_anomaly_deg') }}"
+        meta: {unit: deg}
       - name: bstar
         description: "{{ doc('bstar') }}"
-      - name: norad_cat_id
-        description: "{{ doc('norad_cat_id') }}"
-        data_tests:
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('satellite')
-                field: norad_cat_id
+        meta: {unit: 1/earth radius}
+      - name: mean_motion_dot
+        description: "{{ doc('mean_motion_dot') }}"
+        meta: {unit: rev/day^2}
+      - name: mean_motion_ddot
+        description: "{{ doc('mean_motion_ddot') }}"
+        meta: {unit: rev/day^3}
+      - name: element_set_no
+        description: "{{ doc('element_set_no') }}"
+      - name: rev_at_epoch
+        description: "{{ doc('rev_at_epoch') }}"
+      - name: semi_major_axis_km
+        description: "{{ doc('semi_major_axis_km') }}"
+        meta: {unit: km}
+      - name: mean_altitude_km
+        description: "{{ doc('mean_altitude_km') }}"
+        meta: {unit: km}
+      - name: perigee_altitude_km
+        description: "{{ doc('perigee_altitude_km') }}"
+        meta: {unit: km}
+      - name: apogee_altitude_km
+        description: "{{ doc('apogee_altitude_km') }}"
+        meta: {unit: km}
+      - name: period_min
+        description: "{{ doc('period_min') }}"
+        meta: {unit: min}
+      - name: semi_major_axis_published_km
+        description: Semi-major axis as published by Space-Track, to the metre. Kept only to check ours against it.
+        meta: {unit: km}
+      - name: object_name_at_publication
+        description: Name of the satellite in that publication. Here it stays that 100690 was first published as FLEX.

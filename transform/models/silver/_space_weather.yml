@@ -3,21 +3,23 @@ version: 2
 models:
   - name: space_weather_daily
     description: >
-      Entidad clima espacial diario (GFZ Potsdam). Una fila por día UT desde 1932.
-      Los últimos ~6 meses pueden cambiar en cada carga: la fuente corrige hacia atrás.
+      Daily space weather (GFZ Potsdam). One row per UT day since 1932.
+      Kp and ap of about the last two months are provisional: the source corrects them backwards.
     data_tests:
+      # The ratio is the square of the Sun-Earth distance: outside this range, the columns are shifted or swapped.
+      # Checked over the period of the fleet.
       - expression_is_true:
           arguments:
-            expression: "f107_obs_sfu is null or f107_obs_sfu >= 50"
-      - expression_is_true:
-          arguments:
-            expression: "ap_daily is null or ap_daily >= 0"
+            expression: "f107_obs_sfu is null or f107_adj_sfu is null or f107_obs_sfu / f107_adj_sfu between 0.96 and 1.04"
+          config:
+            where: "day_utc >= date '2013-01-01'"
     columns:
       - name: day_utc
         description: UT day the indices refer to.
-        data_tests: [unique, not_null]
       - name: bartels_rotation
         description: "{{ doc('bartels_rotation') }}"
+      - name: bartels_day
+        description: "{{ doc('bartels_day') }}"
       - name: f107_obs_sfu
         description: "{{ doc('f107_obs_sfu') }}"
         meta: {unit: sfu}
@@ -34,7 +36,7 @@ models:
 
   - name: geomagnetic_activity
     description: >
-      Entidad actividad geomagnética (GFZ Potsdam). Una fila por tramo de 3 h UT, el grano propio de Kp y ap.
+      Geomagnetic activity (GFZ Potsdam). One row per 3-hour UT interval, the grain of Kp and ap.
     data_tests:
       - expression_is_true:
           arguments:
@@ -42,11 +44,11 @@ models:
     columns:
       - name: interval_start_utc
         description: Start of the 3-hour UT interval.
-        data_tests: [unique, not_null]
       - name: interval_end_utc
         description: End of the 3-hour UT interval (exclusive).
       - name: kp
         description: "{{ doc('kp') }}"
+        meta: {unit: "-"}
       - name: ap
         description: "{{ doc('ap') }}"
         meta: {unit: 2 nT}

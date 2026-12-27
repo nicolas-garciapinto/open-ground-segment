@@ -4,7 +4,7 @@
     data_tests:
       - expression_is_true:
           arguments:
-            expression: "created_at_utc >= epoch_utc"
+            expression: "published_at_utc >= epoch_utc"
 #}
 {% test expression_is_true(model, expression) %}
 select *

@@ -71,6 +71,10 @@ def read_fleet() -> list[int]:
         return [int(row["norad_cat_id"]) for row in csv.DictReader(f)]
 
 
+def loaded_satellites() -> set[int]:
+    return {int(folder.name.removeprefix("norad=")) for folder in GP_HISTORY.glob("norad=*")}
+
+
 def last_loaded_day(norad: int) -> date | None:
     """Each satellite's watermark is its own data: the last day of its most recent month."""
     months = sorted((GP_HISTORY / f"norad={norad}").glob("creation_month=*/part.parquet"))
@@ -193,11 +197,11 @@ def main() -> None:
     norads = args.norad or fleet
     outside = set(norads) - set(fleet)
     if outside:
-        print(f"Warning: {sorted(outside)} not in fleet.csv: they are loaded, but dbt build fails until they are added")
+        print(f"Warning: {sorted(outside)} not in fleet.csv: they reach silver, but gold only has the fleet")
 
     with SpaceTrackClient(identity=user, password=password) as st:
-        # Always the whole fleet: a partial snapshot would replace the one of the day
-        launches = load_satcat(st, sorted(set(fleet) | set(norads)), now, run)
+        # Always every satellite in bronze: a partial snapshot would replace the one of the day
+        launches = load_satcat(st, sorted(set(fleet) | set(norads) | loaded_satellites()), now, run)
         groups = plan(norads, launches, args.since)
         print(f"Plan ({'rewrite' if args.since else 'incremental'}) until {until}:")
         for start, group in groups.items():
