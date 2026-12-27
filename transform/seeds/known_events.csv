@@ -1,0 +1,8 @@
+norad_cat_id,event_type,start_date,end_date,description,source_url
+39634,inclination_control_end,2024-04-15,,Inclination control suspended; the source says mid April 2024 so the day is approximate,https://sentinels.copernicus.eu/-/sentinel-1a-change-in-the-orbit-control-strategy
+39634,end_of_operations,2026-06-29,2026-06-30,End of operations,https://www.esa.int/Applications/Observing_the_Earth/Copernicus/Sentinel-1/Time_to_say_goodbye_to_Sentinel-1A
+39634,orbit_lowering,2026-06-30,,Lowered after its end of operations,https://www.esa.int/Applications/Observing_the_Earth/Copernicus/Sentinel-1/Time_to_say_goodbye_to_Sentinel-1A
+41456,orbit_lowering,2022-08-03,2024-09-12,Lowered to clear the orbit and then actively until its passivation; starts at the end of mission because the source gives no exact start,https://www.esa.int/Applications/Observing_the_Earth/Copernicus/Sentinel-1/Sentinel-1B_journeys_back_to_Earth
+62261,phasing,2026-06-09,2026-06-23,Phasing to resume the 6-day revisit with Sentinel-1D,https://dataspace.copernicus.eu/node/3949
+66514,orbit_acquisition,2025-11-17,,Orbit acquisition after launch,https://www.esa.int/Applications/Observing_the_Earth/Copernicus/Sentinel-6/Sentinel-6B_launched_to_extend_record_of_sea-level_rise
+100690,orbit_acquisition,2026-09-15,,Orbit acquisition after launch,https://www.esa.int/Applications/Observing_the_Earth/FLEX_and_Sentinel-3C_launched

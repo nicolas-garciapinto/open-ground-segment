@@ -3,15 +3,56 @@ version: 2
 seeds:
   - name: fleet
     description: >
-      La flota que vigilamos. Es a la vez el parámetro de la ingesta (qué NORAD descargar)
-      y la descripción de cada satélite (programa, misión, sensor).
+      The fleet we monitor. It is both the ingestion parameter (which satellites to download) and the
+      list of satellites that reach gold, with our own name for each one.
     config:
       column_types:
         norad_cat_id: integer
     columns:
       - name: norad_cat_id
-        description: Número de catálogo NORAD. No cambia nunca; es la clave del satélite.
+        description: "{{ doc('norad_cat_id') }}"
         data_tests: [unique, not_null]
       - name: fleet_name
-        description: Nombre normalizado nuestro (el del catálogo no es uniforme).
+        description: "{{ doc('fleet_name') }}"
         data_tests: [unique, not_null]
+      - name: mission
+        description: "{{ doc('mission') }}"
+
+  - name: missions
+    description: One row per mission of the fleet, with what its satellites share.
+    columns:
+      - name: mission
+        description: "{{ doc('mission') }}"
+      - name: program
+        description: "{{ doc('program') }}"
+      - name: sensor
+        description: "{{ doc('sensor') }}"
+
+  - name: known_events
+    description: >
+      Orbit events of the fleet confirmed by an official source. Reference to validate what the data shows
+      (scripts/validate_history.sql) and, later, the manoeuvre catalogue.
+    config:
+      column_types:
+        norad_cat_id: integer
+        start_date: date
+        end_date: date
+    columns:
+      - name: norad_cat_id
+        description: "{{ doc('norad_cat_id') }}"
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('fleet')
+                field: norad_cat_id
+      - name: event_type
+        description: orbit_acquisition, phasing, orbit_lowering, inclination_control_end or end_of_operations.
+      - name: start_date
+        description: First day of the event.
+      - name: end_date
+        description: Last day of the event, inclusive. Null when the source gives no end.
+      - name: description
+        description: What happened, and how precise the dates are when the source does not give the day.
+      - name: source_url
+        description: Official source of the event.
+        data_tests: [not_null]

@@ -1,0 +1,8 @@
+mission,program,sensor
+Sentinel-1,Copernicus,SAR C-band
+Sentinel-2,Copernicus,multispectral optical
+Sentinel-3,Copernicus,ocean and land multi-instrument
+Sentinel-5P,Copernicus,atmospheric spectrometer
+Sentinel-6,Copernicus,radar altimeter
+Landsat,Landsat,optical and thermal
+PAZ,PAZ,SAR X-band
