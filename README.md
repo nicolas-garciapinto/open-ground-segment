@@ -1,90 +1,42 @@
 # open-ground-segment
 
-A small, open **ground segment** for a fleet of Earth-observation satellites, built on public data.
+A small, open **ground segment** for a fleet of satellites, built on public data.
 
-In the space industry, the ground segment is everything on Earth that keeps satellites working: flight dynamics, monitoring, data processing. This repository is a data-architecture take on it: a local warehouse that ingests public orbital data for a fleet of 16 satellites (Copernicus Sentinels, Landsat 8/9, PAZ), models it into reusable entities, and supports use cases built on top of it, starting with **fleet monitoring**.
+In the space industry, the ground segment is everything on Earth that keeps satellites working: flight dynamics, monitoring, data processing. This repository is a data-architecture take on it: a local warehouse that ingests public orbital data and space weather, models them into reusable facts and dimensions, and serves them to a web app.
 
-Everything runs locally: Python for ingestion, Parquet for storage, DuckDB as the engine, dbt for modelling and tests.
+You choose the fleet: it is one CSV file, with satellites in any kind of orbit. The one that comes with the repository has 16 Earth-observation satellites (Copernicus Sentinels, Landsat 8 and 9, PAZ), with their whole history since launch.
 
-> Status: ingestion and silver layer working for Space-Track. Gold layer and dashboard in progress.
+Everything runs locally: Python for ingestion, Parquet for storage, DuckDB as the engine, dbt for modelling and tests, FastAPI to serve, TypeScript for the app.
 
 ---
 
 ## Architecture
 
 ```
-Space-Track API ──► landing (transient) ──► bronze (Parquet) ──► staging ──► silver ──► gold ──► API ──► web app
-                     raw JSON per run        publication log      typed       entities    use cases  read-only  3D globe,
-                     deleted on success      partitioned by day   & renamed   (reusable)             serving    SGP4 in browser
+Space-Track ─┐
+             ├─► landing ─────► bronze ──────► staging ───► silver ────► gold ─────────► API ──────► web app
+GFZ Potsdam ─┘   raw answers    as published   typed and    entities     dimensional     read-only   3D globe,
+                 of the run     (Parquet)      renamed                   model                       SGP4 in browser
 ```
 
-| Layer | What lives there | Materialization |
+| Layer | What lives there | Stored as |
 |---|---|---|
-| **landing** | Raw API responses of the current run | Files, deleted after a successful load |
-| **bronze** | What the source published, as received (all text) + audit columns | Parquet, hive-partitioned |
+| **landing** | Raw answers of the current run | Files, deleted after a successful load |
+| **bronze** | What the source published, as received (all text), plus audit columns | Parquet. Space-Track by satellite and month of publication; GFZ, one file |
 | **staging** | One model per source table: types and names, no logic | dbt views |
-| **silver** | Reusable entities: `satellite`, `orbital_elements` | dbt tables |
-| **gold/core** | Dimensional model shared by all use cases: facts (`fct_orbit_observation`, `fct_space_weather_daily`, `fct_geomagnetic_activity`) and dimensions (`dim_satellite`, `dim_mission`, `dim_date`) | dbt tables and views |
-| **gold/<use case>** | Use-case models (fleet monitoring first) | dbt views |
+| **silver** | Entities: `satellite`, `orbital_elements`, `space_weather_daily`, `geomagnetic_activity` | dbt tables |
+| **gold_core** | Dimensional model shared by every use case, and the semantic layer | dbt tables and views |
+| **gold_<use case>** | What a use case needs on top. For now, `gold_fleet_monitoring.fleet_status` | dbt views |
 
----
+### The dimensional model
 
-## Design principles
+| Fact | Grain | `dim_date` | `dim_satellite` | `dim_mission` |
+|---|---|---|---|---|
+| `fct_orbit_observation` | Satellite × observation, latest published version | epoch and publication | ✔ | through the satellite |
+| `fct_space_weather_daily` | UTC day | ✔ | | |
+| `fct_geomagnetic_activity` | 3-hour UTC interval | ✔ | | |
 
-These are the decisions the project is built on. New sources follow the same patterns.
-
-### Ingestion
-- **Landing is a loading zone, not an archive.** The source keeps the history, and bronze keeps the data as received. Landing is emptied after a successful run and kept only when a run fails, for debugging.
-- **Bronze is partitioned by publication day, not by event time.** Each partition holds what the source published that day. A closed day never changes, so late corrections of old records land in the day they were published and are never lost.
-- **Idempotent insert-overwrite.** Each run rewrites whole partitions for the days it fetches. Running it twice gives the same result, and bronze never holds duplicates.
-- **Incremental by default, with the watermark derived from the data.** The latest existing partition is the watermark: there is no state file to get out of sync. The last day is always re-fetched, because it may have been partial. Backfill is the same code with an explicit start date.
-- **Atomic writes.** Partitions are written to a temporary file and swapped in one step, so a crash never leaves a half-written partition.
-- **Polite to the source.** Small requests, the source's rate limits respected, timeouts and retries with backoff.
-
-### Modelling
-- **Stable keys over names.** Satellites are identified by NORAD catalogue number. Names are attributes: they are inconsistent across the catalogue and change over time (one satellite was published under another mission's name during its first days).
-- **Bitemporal by design.** Every orbital element set carries *valid time* (`epoch_utc`, the instant it describes) and *transaction time* (`published_at_utc`, when it was published). All versions are kept. Analyses can use everything known today, and alerts can be replayed with only what was known at that moment.
-- **Silver holds entities, not reports.** Silver keeps what exists in the source plus deterministic physical derivations (altitude, period). Anything that depends on a question (an area of interest, a time window, a threshold) belongs to gold, except to resolve the identity of the entity (grouping republications of the same observation).
-- **History is rebuildable.** `satellite` is a type-2 slowly changing dimension built from daily catalogue snapshots in bronze, not from stateful snapshots. Dropping the database and rebuilding reproduces the same history.
-- **One source of truth for the fleet.** `transform/seeds/fleet.csv` is both the ingestion parameter and the dbt seed. Silver keeps every satellite in bronze; only the fleet reaches gold.
-- **Derive from the primary measurement.** Physical quantities are computed from what the source actually measured (mean motion, 8 decimals), not from the derived values it publishes, which can be rounded (the published semi-major axis is rounded to the metre: too coarse to see drag).
-- **Gold measures, it does not judge.** Use-case models hold well-defined measurements (changes between consecutive element sets, with units). What counts as an event is decided later, on top, once it has been observed and validated.
-- **Reusable without over-building.** A model or column exists because a use case needs it. Precomputed windows and aggregates stay out unless several use cases share them; reusable bases live in `gold/core`.
-- **Semantics defined once.** Every measure is defined in one place (`transform/models/_definitions.md`) with its unit, method and caveats. dbt writes the definitions into the warehouse as column comments and, with units and declared joins, as two tables (`gold_core.semantic_column`, `gold_core.semantic_relationship`), so they travel with the data to the dashboard and to any other consumer. Column names carry the unit (`_km`, `_m`, `_cm_s`, `_hours`).
-
-### Serving
-- **Consumers read gold through an API, never the file.** A small read-only API is the serving layer: the web app is its first consumer, and an agent or an MCP server would use the same contract. It also serves the semantic layer, so every screen can show what each measure means.
-- **Short-lived read-only connections.** DuckDB allows a single writer, so the API opens a read-only connection per request and returns 503 while dbt is writing, instead of hanging or blocking the pipeline.
-- **Propagate where you display.** The API serves element sets in the standard OMM format; the browser propagates them with SGP4 (the model they were fitted with), so positions move live without precomputing anything.
-- **A component library, not a one-off page.** The web app is built from small documented modules: data client, orbital mechanics, and visual components that know nothing about where their data comes from.
-
-### Quality
-- **Contract tests** check that the source still means what we think: header constants (`EARTH`, `TEME`, `UTC`, `SGP4`), units (the semi-major axis recomputed from mean motion with Kepler's third law matches the published one to within 1 m; perigee and apogee, to within 100 m). They assume nothing about the orbit: the fleet can hold satellites in low, geostationary, equatorial or highly elliptical orbits.
-- **Completeness tests** catch silent failures: every fleet satellite has a current catalogue entry and recent element sets.
-- **Freshness checks** on the sources, run by `pipeline.py` between ingestion and `dbt build`.
-
----
-
-## Repository layout
-
-```
-ingestion/              one loader per source (load_spacetrack.py)
-transform/              dbt project
-  seeds/fleet.csv       the monitored fleet
-  models/staging/       one folder per source
-  models/silver/        reusable entities
-  tests/                custom data tests
-api/                    read-only serving API (FastAPI)
-app/                    web app (Vite + TypeScript, globe.gl, satellite.js)
-  src/api/              the only module that talks to the API
-  src/orbit/            orbital mechanics in the browser (SGP4)
-  src/components/       reusable visual components (globe, time series, mission list, tables, definitions)
-  src/views/            screens that compose components: fleet, satellite
-  src/state/            shared data and viewer settings (thresholds, time range)
-  src/lib/              small helpers: time, formats, statistics
-notebooks/              exploration
-data/                   local only, not versioned (landing, bronze, warehouse.duckdb)
-```
+`gold_core.semantic_column` holds the definition and unit of every column, and `gold_core.semantic_relationship`, the joins between tables.
 
 ---
 
@@ -93,30 +45,16 @@ data/                   local only, not versioned (landing, bronze, warehouse.du
 Requires [uv](https://docs.astral.sh/uv/) and a free [Space-Track](https://www.space-track.org) account.
 
 ```bash
-# credentials in .env (not versioned)
+# credentials, in a .env file at the root (not versioned)
 SPACETRACK_USER=...
 SPACETRACK_PASSWORD=...
 
 uv sync
-uv run python pipeline.py                                       # everything: ingest, then dbt build
+uv run python pipeline.py                # everything: ingest, check freshness, dbt build
+uv run python pipeline.py --only-dbt     # transform only
 ```
 
-Or step by step:
-
-```bash
-uv run python ingestion/load_gfz.py                             # space weather
-uv run python ingestion/load_spacetrack.py                      # incremental (a new satellite loads its whole history)
-uv run python ingestion/load_spacetrack.py --since 2026-09-01   # rewrite from a publication date
-
-cd transform
-uv run dbt build                                            # seeds, models and tests
-uv run dbt source freshness
-uv run dbt docs generate && uv run dbt docs serve           # lineage graph
-```
-
-Data goes to `data/`. To keep it somewhere else, set the environment variable `OGS_DATA_DIR` to an absolute path: ingestion, dbt and the API all read it.
-
-Explore the warehouse with the DuckDB UI: `duckdb -ui data/warehouse.duckdb`. The staging views read bronze directly; if the warehouse was built with `dbt build` instead of `pipeline.py`, they only resolve from `transform/`.
+The first run loads the whole history of the fleet, one satellite and one year at a time. After that, each run only asks for what is new.
 
 Web app (Node 20+), in two terminals:
 
@@ -125,18 +63,134 @@ uv run uvicorn api.main:app --reload --port 8000     # API, from the repository 
 cd app && npm install && npm run dev                 # app on http://localhost:5173
 ```
 
+### Choosing your fleet
+
+1. Edit `transform/seeds/fleet.csv`: one row per satellite, with its NORAD catalogue number, the name you want to see, its mission and optional notes.
+2. Every mission in that file needs a row in `transform/seeds/missions.csv`.
+3. Run `pipeline.py`. A satellite that is new loads its whole history, from its launch.
+
+`known_events.csv` and `scripts/validate_history.sql` describe the fleet of this repository. Events can only refer to satellites of the fleet: replace those rows with yours, or leave only the header.
+
+### Step by step
+
+```bash
+uv run python ingestion/load_gfz.py                                    # space weather
+uv run python ingestion/load_spacetrack.py                             # incremental
+uv run python ingestion/load_spacetrack.py --norad 43215               # only one satellite
+uv run python ingestion/load_spacetrack.py --since 2026-09-01          # rewrite from a publication date
+
+cd transform
+uv run dbt build                                                       # seeds, models and tests
+uv run dbt docs generate && uv run dbt docs serve                      # lineage graph
+```
+
+Data goes to `data/`. To keep it somewhere else, set the environment variable `OGS_DATA_DIR` to an absolute path: ingestion, dbt and the API all read it.
+
+To explore the warehouse: `duckdb -ui data/warehouse.duckdb`. Close it before building, because DuckDB allows a single writing process. The staging views read bronze directly; if the warehouse was built with `dbt build` instead of `pipeline.py`, they only resolve from `transform/`.
+
+After a large load, `scripts/validate_history.sql` reviews the whole history, with the expected result of each check:
+
+```bash
+duckdb -readonly data/warehouse.duckdb -f scripts/validate_history.sql
+```
+
+---
+
+## Design principles
+
+New sources and models follow the same rules.
+
+### Ingestion
+- **Landing is a loading zone, not an archive.** It is emptied after a successful run, and kept when a run fails, to investigate.
+- **Bronze is what the source published.** Space-Track is stored by satellite and month of publication, not by the date the data describes, so a late correction lands when it was published and is never lost. GFZ corrects its file backwards and keeps its own history, so bronze keeps one copy that is overwritten in full.
+- **Idempotent.** What is requested replaces what was there for those days. Running it twice gives the same result.
+- **Incremental, with the watermark derived from the data.** Each satellite continues from its own last loaded day: there is no state file to get out of sync.
+- **No silent holes.** Nothing is requested beyond the watermark without filling what lies in between, and an empty answer where there should be data stops the load.
+- **Validate before overwriting.** An incomplete catalogue or a truncated file never replaces a good one. Files are written aside and swapped in one step.
+- **Polite to the source.** Small requests, its rate limits respected, retries with a pause.
+
+### Modelling
+- **Stable keys over names.** Satellites are identified by NORAD catalogue number. Names are attributes: they are not uniform and they change (one satellite was published under another mission's name in its first days).
+- **Bitemporal.** Every element set carries the instant it describes (`epoch_utc`) and when it was published (`published_at_utc`), and every version is kept.
+- **Silver holds entities, not reports.** What exists in the source plus deterministic physical derivations, for every satellite in bronze. Window functions and thresholds belong to gold, except to resolve the identity of the entity (grouping the republications of one observation).
+- **The fleet is a choice, so it lives in gold.** `fleet.csv` says what to download and which satellites reach `dim_satellite`.
+- **Derive from the primary measurement.** Size, altitude and period come from the mean motion, published with 8 decimals, not from the rounded values the source also publishes.
+- **Gold measures, it does not judge.** It holds well-defined measurements, with units. What counts as an event is decided later, on top.
+- **No assumption about the orbit.** Models and tests must work for low, geostationary, equatorial or highly elliptical orbits.
+- **Simple over complete.** A model or a column exists because something needs it. No incremental models: rebuilding everything takes seconds, and a late publication can change observations already computed.
+- **Explicit output.** Every model lists its columns in its final `select`. `select *` is fine in the CTEs before it.
+- **Semantics defined once.** Each measure is defined in one place (`transform/models/_definitions*.md`), with its method and caveats. dbt writes definitions, units and joins into the warehouse, so they travel with the data. Column names carry the unit (`_km`, `_m`, `_cm_s`, `_hours`).
+- **History is rebuildable.** Deleting the warehouse and building again gives the same result from bronze.
+
+### Serving
+- **Consumers read gold through an API, never the file.** The web app is the first one; an agent or an MCP server would use the same contract.
+- **Short-lived read-only connections.** One per request, so dbt can write in between. While it writes, the API answers 503 instead of hanging.
+- **Propagate where you display.** The API serves element sets in the standard OMM format and the browser propagates them with SGP4, the model they were fitted with.
+- **Thresholds belong to the viewer.** What is fresh, or how large a jump has to be to stand out, is a setting of the app.
+
+### Quality
+- **Contracts with the source:** constants of the header, units (the semi-major axis recomputed with Kepler's third law matches the published one to within 1 m) and columns in their place.
+- **Completeness:** every satellite of the fleet is in the last catalogue snapshot and has recent element sets, and space weather has no missing days or intervals. A late start or an empty month only warn, because the source can cause them.
+- **Documentation:** a column without a definition, or a measure without a unit, fails the build.
+- **Freshness:** `pipeline.py` stops before building if a source is more than 5 days old.
+
+---
+
+## Repository layout
+
+```
+pipeline.py             runs everything end to end
+ingestion/              one loader per source, and what they share (common.py)
+transform/              dbt project
+  seeds/                the fleet, its missions and its known events
+  models/               staging, silver and gold, with their definitions
+  macros/               schema names, a generic test and the semantic layer
+  tests/                contracts and completeness checks
+api/                    read-only API (FastAPI)
+app/                    web app (Vite + TypeScript, globe.gl, satellite.js)
+scripts/                validation of the loaded history
+research/               mission sheets, manoeuvres and findings
+data/                   local only, not versioned
+```
+
+---
+
+## Research
+
+- [Mission sheets](research/missions.md): what each mission is designed to do, with sources.
+- [Manoeuvres](research/maneuvers.md): what trace each kind leaves in public elements, and the draft specification of the catalogue.
+- [Findings](research/findings.md): what the data has shown so far, with its evidence.
+
 ---
 
 ## Roadmap
 
-- [x] Space-Track ingestion (orbital element history and catalogue)
-- [x] Silver entities with versioning and tests
-- [ ] Fleet monitoring: manoeuvre detection, publication health
-- [x] Serving API and 3D globe with live positions and ground tracks
-- [x] Fleet monitoring v1: fleet health and satellite views, thresholds as viewer settings, definitions on screen
-- [ ] Stability checks per satellite: learn each one's own stable baseline (altitude, inclination) and flag when it drifts away from it, with no fixed ranges per orbit type
-- [ ] Mission comparisons, ground-track swath, daily data health
-- [ ] More sources: conjunction messages and re-entries (Space-Track), image catalogues (Copernicus)
+**Next: the analysis**
+- [ ] Changes of eccentricity, inclination and node between observations
+- [ ] Noise and stable baseline of each satellite, to flag when it drifts away from its own altitude or inclination, with no fixed ranges per orbit type
+- [ ] Manoeuvre catalogue, calibrated on the history and validated against known events
+- [ ] Drag against space weather and the solar cycle
+
+**Platform**
+- [ ] Ingestion: stop asking for a satellite after its re-entry date (today, loading one that re-entered more than a year ago stops with an error)
+- [ ] Ingestion: compare the number of loaded publications with the one Space-Track declares
+- [ ] Recent elements test: a satellite the source loses for a few days should warn, not stop the build
+- [ ] Synthetic bronze and continuous integration, so the project can be tried without an account
+- [ ] Types of the app generated from the API
+
+**More sources**
+- [ ] Physical properties of satellites (ESA DISCOS), conjunction messages and re-entries (Space-Track), image catalogues (Copernicus)
+
+---
+
+## Data sources and licence
+
+The code is under the [MIT licence](LICENSE). It does not cover the data, which is not included: each user downloads it with their own account.
+
+- **Orbital elements and satellite catalogue:** [Space-Track.org](https://www.space-track.org), under its user agreement. Transferring its data needs prior approval; its [documentation](https://www.space-track.org/documentation) gives a general one for basic data (element sets, catalogue, re-entries) if the source is cited. Read the current terms before publishing data.
+- **Kp, ap and F10.7:** GFZ Potsdam, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Matzka, J., Stolle, C., Yamazaki, Y., Bronkalla, O. and Morschhauser, A. (2021), *The geomagnetic Kp index and derived indices of geomagnetic activity*, Space Weather, [doi:10.1029/2020SW002641](https://doi.org/10.1029/2020SW002641). F10.7 is provided by the Dominion Radio Astrophysical Observatory and Natural Resources Canada: Tapping, K. F. (2013), [doi:10.1002/swe.20064](https://doi.org/10.1002/swe.20064).
+- **Sunspot number:** WDC-SILSO, Royal Observatory of Belgium, CC BY-NC 4.0. It comes in the GFZ file and stays in bronze and staging.
+- **Globe textures:** NASA Blue Marble, from the `three-globe` package.
 
 ---
 
