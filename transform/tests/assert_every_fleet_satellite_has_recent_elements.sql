@@ -1,17 +1,18 @@
--- El fallo silencioso que ya tuvimos: traer 7 de 16 satélites sin enterarnos.
--- Cada satélite en órbita debe tener publicaciones en los 3 días anteriores a la última publicación cargada.
+-- The silent failure we already had: loading 7 of 16 satellites without noticing.
+-- Every satellite in orbit must have publications in the 3 days before the last one loaded.
 with last_load as (
-    select max(created_at_utc) as max_created from {{ ref('orbital_elements') }}
+    select max(published_at_utc) as last_published_at_utc from {{ ref('fct_orbit_observation') }}
 ),
 
 recent as (
-    select norad_cat_id, count(*) as n
-    from {{ ref('orbital_elements') }}, last_load
-    where created_at_utc >= max_created - interval 3 day
-    group by norad_cat_id
+    select distinct norad_cat_id
+    from {{ ref('fct_orbit_observation') }}
+    where published_at_utc >= (select last_published_at_utc from last_load) - interval 3 day
 )
 
 select satellite.norad_cat_id, satellite.fleet_name
-from {{ ref('satellite') }} as satellite
-left join recent using (norad_cat_id)
-where satellite.is_current and satellite.is_in_orbit and coalesce(recent.n, 0) = 0
+from {{ ref('dim_satellite') }} as satellite
+left join recent
+    on recent.norad_cat_id = satellite.norad_cat_id
+where satellite.is_in_orbit
+  and recent.norad_cat_id is null

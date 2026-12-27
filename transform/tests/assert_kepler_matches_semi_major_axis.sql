@@ -6,4 +6,4 @@
 select gp_id, semi_major_axis_km, semi_major_axis_published_km
 from {{ ref('orbital_elements') }}
 where abs(semi_major_axis_km - semi_major_axis_published_km) > 0.001
-  and created_at_utc >= '2016-01-01'
+  and published_at_utc >= '2016-01-01'
