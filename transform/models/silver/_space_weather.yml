@@ -7,7 +7,7 @@ models:
       Kp and ap of about the last two months are provisional: the source corrects them backwards.
     data_tests:
       # The ratio is the square of the Sun-Earth distance: outside this range, the columns are shifted or swapped.
-      # Checked over the period of the fleet.
+      # Since 2013, the period in which it has been verified.
       - expression_is_true:
           arguments:
             expression: "f107_obs_sfu is null or f107_adj_sfu is null or f107_obs_sfu / f107_adj_sfu between 0.96 and 1.04"

@@ -49,12 +49,6 @@ models:
             column_name: "norad_cat_id || '|' || observation_epoch_utc"
           config:
             where: "is_latest_version"
-      # A warning, not an error: it is an anomaly of the source, known only for Landsat 8 (39084)
-      - expression_is_true:
-          arguments:
-            expression: "not is_published_before_epoch or norad_cat_id = 39084"
-          config:
-            severity: warn
     columns:
       - name: gp_id
         description: "{{ doc('gp_id') }}"

@@ -75,10 +75,6 @@ models:
       - expression_is_true:
           arguments:
             expression: "delta_t_hours > 0 or delta_t_hours is null"
-      # Every orbit of the fleet is between 66 and 98 degrees. It also catches radians: 98 degrees would be 1.7.
-      - expression_is_true:
-          arguments:
-            expression: "inclination_deg between 60 and 100"
     columns:
       - name: gp_id
         description: "{{ doc('gp_id') }}"

@@ -1,7 +1,7 @@
 -- Contract: our perigee and apogee, derived from the mean motion and the eccentricity, are the ones Space-Track
 -- publishes. If it fails, they are not altitudes over the equator, or the two are swapped.
--- Limit: 100 m. The two differ by metres (another Earth radius, older semi-major axes with an offset), while
--- perigee and apogee of these orbits are more than a kilometre apart.
+-- Limit: 100 m, for any orbit: it only leaves room for the source's rounding, its slightly different Earth radius
+-- and the offset of its older semi-major axes.
 select
     elements.gp_id,
     elements.perigee_altitude_km,

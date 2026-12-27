@@ -1,5 +1,7 @@
 -- No month without publications between the first and the last one of each satellite: it would be a request
--- that came back empty. In the first full load, the thinnest complete month had 19 publications.
+-- that came back empty. A warning, not an error: the source can also lose track of an object for weeks.
+{{ config(severity='warn') }}
+
 with published as (
     select distinct
         norad_cat_id,
