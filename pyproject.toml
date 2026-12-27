@@ -1,7 +1,7 @@
 [project]
 name = "open-ground-segment"
 version = "0.1.0"
-description = "Add your description here"
+description = "Local warehouse and web app that monitor a fleet of Earth-observation satellites with public data"
 readme = "README.md"
 authors = [
     { name = "Nicolás García Pinto", email = "370618022+nicolas-garciapinto@users.noreply.github.com" }
@@ -11,12 +11,10 @@ dependencies = [
     "dbt-duckdb>=1.12.0",
     "duckdb>=2.0.1",
     "fastapi>=0.168.4",
+    "httpx2>=2.18.1",
     "pandas>=3.1.2",
     "pyarrow>=26.0.1",
-    "pystac-client>=0.9.1",
     "python-dotenv>=1.2.4",
-    "requests>=2.34.2",
-    "skyfield>=1.55",
     "spacetrack>=2.1.0",
     "truststore>=0.10.5",
     "uvicorn>=0.58.0",
@@ -24,11 +22,4 @@ dependencies = [
 
 [tool.uv]
 package = false
-
-[dependency-groups]
-dev = [
-    "ipykernel>=7.4.0",
-    "jupyter>=1.1.1",
-    "matplotlib>=3.11.2",
-]
 
