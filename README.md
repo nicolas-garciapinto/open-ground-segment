@@ -4,7 +4,7 @@ A small, open **ground segment** for a fleet of satellites, built on public data
 
 In the space industry, the ground segment is everything on Earth that keeps satellites working: flight dynamics, monitoring, data processing. This repository is a data-architecture take on it: a local warehouse that ingests public orbital data and space weather, models them into reusable facts and dimensions, and serves them to a web app.
 
-You choose the fleet: it is one CSV file, with satellites in any kind of orbit. The one that comes with the repository has 16 Earth-observation satellites (Copernicus Sentinels, Landsat 8 and 9, PAZ), with their whole history since launch.
+You choose the fleet: it is one CSV file, with satellites in any kind of orbit. The one that comes with the repository has 16 Earth-observation satellites in low Earth orbit (Copernicus Sentinels, Landsat 8 and 9, PAZ), with their whole history since launch.
 
 Everything runs locally: Python for ingestion, Parquet for storage, DuckDB as the engine, dbt for modelling and tests, FastAPI to serve, TypeScript for the app.
 
@@ -149,7 +149,7 @@ transform/              dbt project
 api/                    read-only API (FastAPI)
 app/                    web app (Vite + TypeScript, globe.gl, satellite.js)
 scripts/                validation of the loaded history
-research/               mission sheets, manoeuvres and findings
+research/               direction, mission sheets, manoeuvres and findings
 data/                   local only, not versioned
 ```
 
@@ -157,8 +157,9 @@ data/                   local only, not versioned
 
 ## Research
 
+- [Research direction](research/research-direction.md): the thesis, the state of the art, and what is missing to publish it.
 - [Mission sheets](research/missions.md): what each mission is designed to do, with sources.
-- [Manoeuvres](research/maneuvers.md): what trace each kind leaves in public elements, and the draft specification of the catalogue.
+- [Manoeuvres](research/maneuvers.md): what trace each kind leaves in public elements, how others detect them, and the draft specification of the catalogue.
 - [Findings](research/findings.md): what the data has shown so far, with its evidence.
 
 ---
@@ -168,7 +169,7 @@ data/                   local only, not versioned
 **Next: the analysis**
 - [ ] Changes of eccentricity, inclination and node between observations
 - [ ] Noise and stable baseline of each satellite, to flag when it drifts away from its own altitude or inclination, with no fixed ranges per orbit type
-- [ ] Manoeuvre catalogue, calibrated on the history and validated against known events
+- [ ] Manoeuvre catalogue, calibrated on the history and validated against published manoeuvres
 - [ ] Drag against space weather and the solar cycle
 
 **Platform**
@@ -179,7 +180,18 @@ data/                   local only, not versioned
 - [ ] Types of the app generated from the API
 
 **More sources**
-- [ ] Physical properties of satellites (ESA DISCOS), conjunction messages and re-entries (Space-Track), image catalogues (Copernicus)
+- [ ] Physical properties of satellites (ESA DISCOS), conjunction messages and re-entries (Space-Track), image catalogues (Copernicus), manoeuvre logs (International DORIS Service)
+
+**Vision, with no dates**
+
+That anyone can download the platform, choose the satellites they want to study and reproduce the analysis at home.
+
+- **A core that does not depend on the orbit, plus analysis modules by regime.** Ingestion, silver, the API, the app and the manoeuvre catalogue are common. Drag and storms belong to low orbit, the first module; very low orbit, medium orbit and geostationary would come later, each with its own forces.
+- **Any satellite up to silver**, whether or not it is in the fleet, with volumes such as a constellation of thousands.
+- **Choosing satellites from the app**, instead of editing `fleet.csv`.
+- **Easy to install for others:** one command, and a guide to study your own satellites.
+- **A documented and validated manoeuvre method** that others can reuse.
+- **A public static version** with the history loaded, once the terms of Space-Track have been reviewed.
 
 ---
 
