@@ -6,7 +6,7 @@
 -- These are questions for a person, not pass/fail tests: the thresholds below only keep the output
 -- short and are not project rules. Permanent contracts live in transform/tests.
 --
--- Only silver and gold are read.
+-- Only silver, gold and the known events (seeds.known_events) are read.
 
 
 -- ============================================================================================
@@ -24,7 +24,7 @@ with observations as (
         count(*)       as observations,
         min(epoch_utc) as first_epoch,
         max(epoch_utc) as last_epoch
-    from gold_core.orbital_elements_latest
+    from gold_core.fct_orbit_observation
     group by norad_cat_id
 )
 select
@@ -37,7 +37,7 @@ select
     observations.observations,
     round(observations.observations
         / greatest(1, date_diff('day', observations.first_epoch, observations.last_epoch)), 2) as per_day
-from gold_core.satellite_current as satellite
+from gold_core.dim_satellite as satellite
 left join observations
     on observations.norad_cat_id = satellite.norad_cat_id
 order by satellite.launch_date;
@@ -49,14 +49,16 @@ order by satellite.launch_date;
 -- Otherwise: a gap of weeks is either a real publication outage or a lost request; V04 tells them apart.
 select
     'V02'                                                                        as check_id,
-    measurements.fleet_name,
+    satellite.fleet_name,
     round(median(measurements.delta_t_hours), 1)                                 as median_hours,
     count(*) filter (where measurements.delta_t_hours > 72)                      as gaps_over_3_days,
     round(max(measurements.delta_t_hours) / 24, 1)                               as longest_gap_days,
     cast(arg_max(measurements.previous_epoch_utc, measurements.delta_t_hours) as date) as longest_gap_start
-from gold_fleet_monitoring.orbit_measurements as measurements
+from gold_core.fct_orbit_observation as measurements
+inner join gold_core.dim_satellite as satellite
+    on satellite.norad_cat_id = measurements.norad_cat_id
 where measurements.delta_t_hours is not null
-group by measurements.fleet_name
+group by satellite.fleet_name
 order by longest_gap_days desc;
 
 
@@ -66,12 +68,12 @@ order by longest_gap_days desc;
 --            an outage of the source (or of our requests); if it is one satellite, look at that satellite.
 select
     'V03'                                                                        as check_id,
-    measurements.fleet_name,
+    satellite.fleet_name,
     cast(measurements.previous_epoch_utc as date)                                as gap_start,
     round(measurements.delta_t_hours / 24, 1)                                    as gap_days,
     date_diff('day', satellite.launch_date, cast(measurements.previous_epoch_utc as date)) as days_from_launch
-from gold_fleet_monitoring.orbit_measurements as measurements
-inner join gold_core.satellite_current as satellite
+from gold_core.fct_orbit_observation as measurements
+inner join gold_core.dim_satellite as satellite
     on satellite.norad_cat_id = measurements.norad_cat_id
 where measurements.delta_t_hours > 5 * 24
 order by measurements.delta_t_hours desc
@@ -85,12 +87,12 @@ limit 25;
 -- Expected: few rows and none with 0 publications (the full load of December 2026 had a minimum of 19
 --           in a month). April 2017 is low for the whole fleet: an outage of the source, not of our load.
 -- Otherwise: consecutive months with 0 publications are a lost request: reload them with
---            load_spacetrack.py --norad <id> --desde <first day> --hasta <last day>.
+--            load_spacetrack.py --norad <id> --since <first day> --until <last day>.
 with bounds as (
     select
         norad_cat_id,
-        cast(date_trunc('month', min(created_at_utc)) as date) as first_month,
-        cast(date_trunc('month', max(created_at_utc)) as date) as last_month
+        cast(date_trunc('month', min(published_at_utc)) as date) as first_month,
+        cast(date_trunc('month', max(published_at_utc)) as date) as last_month
     from silver.orbital_elements
     group by norad_cat_id
 ),
@@ -107,7 +109,7 @@ months as (
 published as (
     select
         norad_cat_id,
-        cast(date_trunc('month', created_at_utc) as date) as publication_month,
+        cast(date_trunc('month', published_at_utc) as date) as publication_month,
         count(*)                                          as publications
     from silver.orbital_elements
     group by 1, 2
@@ -142,7 +144,7 @@ select
     compared.publications,
     compared.median_month
 from compared
-inner join gold_core.satellite_current as satellite
+inner join gold_core.dim_satellite as satellite
     on satellite.norad_cat_id = compared.norad_cat_id
 where compared.publications < 0.3 * compared.median_month
 order by compared.publications, satellite.fleet_name, compared.publication_month
@@ -168,7 +170,7 @@ near_misses as (
     select
         norad_cat_id,
         count(*) as near_misses
-    from gold_fleet_monitoring.orbit_measurements
+    from gold_core.fct_orbit_observation
     where delta_t_hours * 60 < 10
     group by norad_cat_id
 )
@@ -182,7 +184,7 @@ select
     round(max(observations.span_s), 3)                                    as max_span_s,
     coalesce(max(near_misses.near_misses), 0)                             as near_misses
 from observations
-inner join gold_core.satellite_current as satellite
+inner join gold_core.dim_satellite as satellite
     on satellite.norad_cat_id = observations.norad_cat_id
 left join near_misses
     on near_misses.norad_cat_id = observations.norad_cat_id
@@ -200,10 +202,10 @@ select
     elements.observation_epoch_utc,
     count(*)                                                              as versions,
     round(epoch(max(elements.epoch_utc)) - epoch(min(elements.epoch_utc)), 1) as span_s,
-    min(elements.created_at_utc)                                          as first_published,
-    max(elements.created_at_utc)                                          as last_published
+    min(elements.published_at_utc)                                          as first_published,
+    max(elements.published_at_utc)                                          as last_published
 from silver.orbital_elements as elements
-inner join gold_core.satellite_current as satellite
+inner join gold_core.dim_satellite as satellite
     on satellite.norad_cat_id = elements.norad_cat_id
 group by satellite.fleet_name, elements.observation_epoch_utc
 having epoch(max(elements.epoch_utc)) - epoch(min(elements.epoch_utc)) > 30
@@ -237,12 +239,12 @@ with nominal(mission, nominal_km) as (
 
 yearly as (
     select
-        measurements.fleet_name,
-        measurements.mission,
+        satellite.fleet_name,
+        satellite.mission,
         year(measurements.epoch_utc)            as epoch_year,
         median(measurements.mean_altitude_km)   as altitude_km
-    from gold_fleet_monitoring.orbit_measurements as measurements
-    inner join gold_core.satellite_current as satellite
+    from gold_core.fct_orbit_observation as measurements
+    inner join gold_core.dim_satellite as satellite
         on satellite.norad_cat_id = measurements.norad_cat_id
     where measurements.epoch_utc >= satellite.launch_date + interval 90 day
     group by 1, 2, 3
@@ -271,11 +273,13 @@ order by yearly.mission, yearly.fleet_name;
 -- Otherwise: a step of tenths of a degree away from launch is a very large manoeuvre or a wrong object.
 with medians as (
     select
-        norad_cat_id,
-        fleet_name,
-        time_bucket(interval 10 day, epoch_utc) as period_start,
-        median(inclination_deg)                 as inclination_deg
-    from gold_fleet_monitoring.orbit_measurements
+        measurements.norad_cat_id,
+        satellite.fleet_name,
+        time_bucket(interval 10 day, measurements.epoch_utc) as period_start,
+        median(measurements.inclination_deg)    as inclination_deg
+    from gold_core.fct_orbit_observation as measurements
+    inner join gold_core.dim_satellite as satellite
+        on satellite.norad_cat_id = measurements.norad_cat_id
     group by 1, 2, 3
 ),
 
@@ -322,7 +326,7 @@ with elements as (
             * cos(radians(inclination_deg))                                          as j2_deg_day,
         lag(raan_deg)  over (partition by norad_cat_id order by epoch_utc)           as previous_raan_deg,
         lag(epoch_utc) over (partition by norad_cat_id order by epoch_utc)           as previous_epoch_utc
-    from gold_core.orbital_elements_latest
+    from gold_core.fct_orbit_observation
 ),
 
 changes as (
@@ -355,7 +359,7 @@ select
             then round((rates.measured_deg_day - 0.985647) * 365.25 * 4, 1)
     end                                                                              as local_time_drift_min_year
 from rates
-inner join gold_core.satellite_current as satellite
+inner join gold_core.dim_satellite as satellite
     on satellite.norad_cat_id = rates.norad_cat_id
 order by abs(rates.measured_deg_day - rates.theory_deg_day) desc;
 
@@ -366,13 +370,15 @@ order by abs(rates.measured_deg_day - rates.theory_deg_day) desc;
 -- Otherwise: a high value in the middle of a mission is a bad element set or another object.
 select
     'V09'                                                                   as check_id,
-    fleet_name,
-    round(median(eccentricity), 6)                                          as median_eccentricity,
-    round(max(eccentricity), 6)                                             as max_eccentricity,
-    cast(arg_max(epoch_utc, eccentricity) as date)                          as max_on,
-    count(*) filter (where eccentricity > 0.003)                            as above_0_003
-from gold_fleet_monitoring.orbit_measurements
-group by fleet_name
+    satellite.fleet_name,
+    round(median(measurements.eccentricity), 6)                             as median_eccentricity,
+    round(max(measurements.eccentricity), 6)                                as max_eccentricity,
+    cast(arg_max(measurements.epoch_utc, measurements.eccentricity) as date) as max_on,
+    count(*) filter (where measurements.eccentricity > 0.003)               as above_0_003
+from gold_core.fct_orbit_observation as measurements
+inner join gold_core.dim_satellite as satellite
+    on satellite.norad_cat_id = measurements.norad_cat_id
+group by satellite.fleet_name
 order by max_eccentricity desc;
 
 
@@ -383,7 +389,7 @@ order by max_eccentricity desc;
 -- Otherwise: a new regime in recent years means the source has changed again: review the dbt contract.
 select
     'V10'                                                                                  as check_id,
-    year(created_at_utc)                                                                   as publication_year,
+    year(published_at_utc)                                                                   as publication_year,
     count(*)                                                                               as publications,
     round(median(semi_major_axis_km - semi_major_axis_published_km) * 1000, 2)             as median_difference_m,
     round(max(abs(semi_major_axis_km - semi_major_axis_published_km)) * 1000, 2)           as max_difference_m
@@ -393,27 +399,24 @@ order by publication_year;
 
 
 -- ============================================================================================
--- Known events (research/03_especificacion_catalogo.md)
+-- Known events (transform/seeds/known_events.csv)
 -- ============================================================================================
 
 -- V11 · Do the known events show up in the altitude, when they should?
--- Expected: · Sentinel-1C, 9-23 Jun 2026: changes in both directions and nearly the same altitude at the end.
---           · Sentinel-1A, from 30 Jun 2026: clearly negative net change, in steps of about 1.7 km.
---           · Sentinel-1B, Aug 2022 - Sep 2024: negative net change of kilometres.
---           · Sentinel-3C and 6B, from launch: large changes, concentrated in the first weeks.
+-- The events come from transform/seeds/known_events.csv; one without an end date is read until today.
+-- Expected: · Sentinel-1C phasing: changes in both directions and nearly the same altitude at the end.
+--           · Sentinel-1A lowering: clearly negative net change, in steps of about 1.7 km.
+--           · Sentinel-1B lowering: negative net change of kilometres.
+--           · Sentinel-3C and 6B orbit acquisition: large changes, concentrated in the first weeks.
+--           · Sentinel-1A inclination_control_end and end_of_operations: they are not altitude events. The first
+--             window is open, so it also contains the lowering of 2026; V12 looks at the inclination.
 -- Otherwise: a window without large changes means wrong dates, missing data, or an event that public
 --            elements do not show. A net change with no large change is drag, not an engine.
-with known_events(norad_cat_id, event_name, window_start, window_end) as (
-    values
-        (62261,  'S1C phasing with S1D',       date '2026-06-09', date '2026-06-24'),
-        (39634,  'S1A after end of mission',   date '2026-06-30', date '2100-01-01'),
-        (41456,  'S1B lowering to passivation', date '2022-08-03', date '2024-09-13'),
-        (100690, 'S3C orbit acquisition',      date '2026-09-15', date '2100-01-01'),
-        (66514,  'S6B orbit acquisition',      date '2025-11-17', date '2026-03-01')
-)
 select
     'V11'                                                                               as check_id,
-    known_events.event_name,
+    satellite.fleet_name,
+    known_events.event_type,
+    known_events.start_date,
     count(measurements.gp_id)                                                           as observations,
     round((arg_max(measurements.mean_altitude_km, measurements.epoch_utc)
          - arg_min(measurements.mean_altitude_km, measurements.epoch_utc)) * 1000)      as net_change_m,
@@ -421,13 +424,15 @@ select
     count(*) filter (where measurements.delta_a_m < -100)                               as drops_over_100_m,
     round(arg_max(measurements.delta_a_m, abs(measurements.delta_a_m)))                 as largest_change_m,
     cast(arg_max(measurements.epoch_utc, abs(measurements.delta_a_m)) as date)          as largest_change_on
-from known_events
-left join gold_fleet_monitoring.orbit_measurements as measurements
+from seeds.known_events as known_events
+inner join gold_core.dim_satellite as satellite
+    on satellite.norad_cat_id = known_events.norad_cat_id
+left join gold_core.fct_orbit_observation as measurements
     on measurements.norad_cat_id = known_events.norad_cat_id
-   and measurements.epoch_utc >= known_events.window_start
-   and measurements.epoch_utc < known_events.window_end
-group by known_events.event_name, known_events.window_start
-order by known_events.window_start;
+   and measurements.epoch_utc >= known_events.start_date
+   and measurements.epoch_utc < coalesce(known_events.end_date + 1, date '2100-01-01')
+group by satellite.fleet_name, known_events.event_type, known_events.start_date
+order by known_events.start_date;
 
 
 -- V12 · Sentinel-1A: what is the net trend of the inclination since its control stopped (mid April 2024)?
@@ -443,7 +448,7 @@ with yearly as (
         count(*)                                                                        as observations,
         avg(inclination_deg)                                                            as mean_deg,
         quantile_cont(inclination_deg, 0.95) - quantile_cont(inclination_deg, 0.05)     as swing_deg
-    from gold_fleet_monitoring.orbit_measurements
+    from gold_core.fct_orbit_observation
     where norad_cat_id = 39634
       and epoch_utc >= timestamp '2020-04-15'
       and epoch_utc < timestamp '2026-04-15'
@@ -462,8 +467,8 @@ order by start_year;
 
 
 -- V13 · Sentinel-1B: from when is it really out of control?
--- fleet.csv says "uncontrolled since" its 2021-2022 failure; the mission sheet says it was actively
--- lowered until it was passivated on 2024-09-12. This decides from when it works as negative control.
+-- The radar failed on 2021-12-23, but the satellite was actively lowered until it was passivated on 2024-09-12.
+-- Only from that day does it work as negative control.
 -- Expected: large drops in the third period; in the fourth, no change of tens of metres in either direction.
 -- Otherwise: changes after passivation are bad element sets (see V16), or the date is wrong.
 select
@@ -479,7 +484,7 @@ select
     count(*) filter (where delta_a_m < -100)                                            as drops_over_100_m,
     round(max(delta_a_m), 1)                                                            as largest_rise_m,
     round(min(delta_a_m), 1)                                                            as largest_drop_m
-from gold_fleet_monitoring.orbit_measurements
+from gold_core.fct_orbit_observation
 where norad_cat_id = 41456
 group by period
 order by period;
@@ -495,13 +500,13 @@ order by period;
 select
     'V14'                                                       as check_id,
     satellite.fleet_name,
-    year(elements.created_at_utc)                               as publication_year,
+    year(elements.published_at_utc)                               as publication_year,
     count(*)                                                    as publications,
     count(distinct elements.observation_epoch_utc)              as observations,
     round(min(-elements.publication_lag_hours), 1)              as min_hours_ahead,
     round(max(-elements.publication_lag_hours), 1)              as max_hours_ahead
 from silver.orbital_elements as elements
-inner join gold_core.satellite_current as satellite
+inner join gold_core.dim_satellite as satellite
     on satellite.norad_cat_id = elements.norad_cat_id
 where elements.is_published_before_epoch
 group by satellite.fleet_name, publication_year
@@ -524,7 +529,7 @@ with elements as (
         norad_cat_id,
         epoch_utc,
         observation_epoch_utc,
-        created_at_utc,
+        published_at_utc,
         publication_lag_hours,
         version_number,
         mean_motion_rev_day,
@@ -542,8 +547,8 @@ first_versions as (
         gp_id,
         norad_cat_id,
         epoch_utc,
-        created_at_utc,
-        min(created_at_utc) over (
+        published_at_utc,
+        min(published_at_utc) over (
             partition by norad_cat_id order by observation_epoch_utc
             rows between 1 following and unbounded following
         ) as earliest_later_publication
@@ -560,7 +565,7 @@ anomalies as (
 
     select 'b epoch before launch', elements.norad_cat_id, elements.gp_id, elements.epoch_utc
     from elements
-    inner join gold_core.satellite_current as satellite
+    inner join gold_core.dim_satellite as satellite
         on satellite.norad_cat_id = elements.norad_cat_id
     where elements.epoch_utc < satellite.launch_date
 
@@ -577,7 +582,7 @@ anomalies as (
 
     select 'd published out of order', norad_cat_id, gp_id, epoch_utc
     from first_versions
-    where created_at_utc > earliest_later_publication + interval 1 day
+    where published_at_utc > earliest_later_publication + interval 1 day
 )
 
 select
@@ -589,7 +594,7 @@ select
     cast(max(anomalies.epoch_utc) as date)      as last_epoch,
     min(anomalies.gp_id)                        as example_gp_id
 from anomalies
-inner join gold_core.satellite_current as satellite
+inner join gold_core.dim_satellite as satellite
     on satellite.norad_cat_id = anomalies.norad_cat_id
 group by anomalies.anomaly, satellite.fleet_name
 order by anomalies.anomaly, cases desc
@@ -602,11 +607,15 @@ limit 40;
 -- Otherwise: many cases mean that the future catalogue must filter them before looking for manoeuvres.
 with changes as (
     select
-        fleet_name,
-        epoch_utc,
-        delta_a_m,
-        lead(delta_a_m) over (partition by norad_cat_id order by epoch_utc) as next_delta_a_m
-    from gold_fleet_monitoring.orbit_measurements
+        satellite.fleet_name,
+        measurements.epoch_utc,
+        measurements.delta_a_m,
+        lead(measurements.delta_a_m) over (
+            partition by measurements.norad_cat_id order by measurements.epoch_utc
+        ) as next_delta_a_m
+    from gold_core.fct_orbit_observation as measurements
+    inner join gold_core.dim_satellite as satellite
+        on satellite.norad_cat_id = measurements.norad_cat_id
 )
 select
     'V16'                                                       as check_id,
@@ -631,8 +640,8 @@ with names as (
         norad_cat_id,
         object_name_at_publication          as published_name,
         count(*)                            as publications,
-        min(created_at_utc)                 as first_published,
-        max(created_at_utc)                 as last_published,
+        min(published_at_utc)                 as first_published,
+        max(published_at_utc)                 as last_published,
         count(*) over (partition by norad_cat_id) as names_of_satellite
     from silver.orbital_elements
     group by norad_cat_id, object_name_at_publication
@@ -645,7 +654,7 @@ select
     cast(names.first_published as date)     as first_published,
     cast(names.last_published as date)      as last_published
 from names
-inner join gold_core.satellite_current as satellite
+inner join gold_core.dim_satellite as satellite
     on satellite.norad_cat_id = names.norad_cat_id
 where names.names_of_satellite > 1
 order by satellite.fleet_name, names.first_published
@@ -659,7 +668,7 @@ limit 40;
 -- V18 · Is space weather complete since 2013, the period of the fleet?
 -- Expected: missing_days = 0, about 10 days without F10.7, none without Ap (except perhaps the last),
 --           days_without_8_intervals = 0 or 1 (the day in progress), last_day of today or yesterday.
--- Otherwise: missing 3-hour intervals are not covered by any dbt test: silver drops them in silence.
+-- Otherwise: a request to the source has lost days. The dbt tests cover it too, except for the last day.
 with daily as (
     select day_utc, f107_obs_sfu, ap_daily
     from silver.space_weather_daily
@@ -803,7 +812,7 @@ from ratios;
 
 -- V22 · Is the daily Ap the mean of its eight ap values?
 -- Expected: max_difference of about 0.5 (rounding) and days_over_half = 0 or nearly, in both periods.
--- Otherwise: the 3-hour columns are shifted, or GFZ rounds in another way. The dbt test tolerates 1.
+-- Otherwise: the 3-hour columns are shifted, or GFZ rounds in another way. The dbt test tolerates 0.5.
 with means as (
     select
         cast(interval_start_utc as date) as day_utc,
@@ -848,18 +857,19 @@ select
 from steps;
 
 
--- V24 · Can the Bartels rotation be computed from the date?
--- If it can, gold's future dim_date does not depend on the space weather file.
--- Expected: mismatches = 0 (27-day periods counted from 1832-02-08, starting at rotation 1, day 1).
+-- V24 · Does the Bartels rotation of dim_date, computed from the date, match the one GFZ publishes?
+-- Expected: mismatches = 0.
 -- Otherwise: dim_date must take the rotation from GFZ.
 select
     'V24'                                                                        as check_id,
     count(*)                                                                     as days,
     count(*) filter (
-        where bartels_rotation <> date_diff('day', date '1832-02-08', day_utc) // 27 + 1
-           or bartels_day <> date_diff('day', date '1832-02-08', day_utc) % 27 + 1
+        where daily.bartels_rotation <> calendar.bartels_rotation
+           or daily.bartels_day <> calendar.bartels_day
     )                                                                            as mismatches
-from silver.space_weather_daily;
+from silver.space_weather_daily as daily
+inner join gold_core.dim_date as calendar
+    on calendar.day_utc = daily.day_utc;
 
 
 -- ============================================================================================
@@ -883,17 +893,19 @@ with periods(period, period_start, period_end) as (
 rates as (
     select
         measurements.norad_cat_id,
-        measurements.fleet_name,
+        satellite.fleet_name,
         periods.period,
         avg(measurements.mean_altitude_km)                                       as altitude_km,
         sum(measurements.delta_a_m) filter (where measurements.delta_a_m <= 10)
             / (sum(measurements.delta_t_hours) filter (where measurements.delta_a_m <= 10) / 24) as m_per_day,
         count(*) filter (where measurements.delta_a_m > 10)                      as raised_steps
-    from gold_fleet_monitoring.orbit_measurements as measurements
+    from gold_core.fct_orbit_observation as measurements
     inner join periods
         on measurements.previous_epoch_utc >= periods.period_start
        and measurements.epoch_utc < periods.period_end
-    group by measurements.norad_cat_id, measurements.fleet_name, periods.period
+    inner join gold_core.dim_satellite as satellite
+        on satellite.norad_cat_id = measurements.norad_cat_id
+    group by measurements.norad_cat_id, satellite.fleet_name, periods.period
 ),
 
 manoeuvring(norad_cat_id, activity) as (
