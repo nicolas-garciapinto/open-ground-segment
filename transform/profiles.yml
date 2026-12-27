@@ -1,4 +1,4 @@
-# dbt busca este fichero primero en la carpeta desde la que lo ejecutas (transform/).
+# dbt looks for this file first in the folder it runs from (transform/).
 ground_segment:
   target: dev
   outputs:

@@ -218,7 +218,7 @@ limit 40;
 -- ============================================================================================
 
 -- V06 · Is the altitude stable, and is its offset from the mission sheet the same for twins?
--- The published nominal altitude and ours are different definitions (research/01_fichas_mision.md),
+-- The published nominal altitude and ours are different definitions (research/missions.md),
 -- so the offset itself means nothing. What matters is that satellites of one mission share it and
 -- that it does not move over the years. The first 90 days after launch are left out.
 -- Expected: twins within about 1 km of each other; yearly_range_m from tens to a few hundred metres.

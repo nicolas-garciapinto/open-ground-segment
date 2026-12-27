@@ -1,5 +1,5 @@
--- Un día por fecha, sin saltos: devuelve los huecos del calendario.
--- La ingesta ya lo valida; esto lo vigila de forma permanente desde dbt.
+-- One row per date, without jumps: returns the missing days of the calendar.
+-- The loader already checks it; this watches over it permanently from dbt.
 with bounds as (
     select min(day_utc) as first_day, max(day_utc) as last_day
     from {{ ref('space_weather_daily') }}

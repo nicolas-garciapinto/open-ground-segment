@@ -1,6 +1,6 @@
--- Entidad clima espacial diario: una fila por día UT.
--- Los dos motores del rozamiento: la luz del Sol (F10.7) y las tormentas (Ap).
--- Las manchas solares no pasan: F10.7 ya cubre el ciclo y su licencia es más restrictiva (CC BY-NC).
+-- Daily space weather entity: one row per UT day.
+-- The two drivers of drag: the light of the Sun (F10.7) and storms (Ap).
+-- Sunspots stay out: F10.7 already covers the cycle and their licence is more restrictive (CC BY-NC).
 select
     day_utc,
     bartels_rotation,

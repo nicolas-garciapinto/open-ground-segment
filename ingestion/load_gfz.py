@@ -3,6 +3,7 @@
 The source is a single text file that GFZ regenerates every day and corrects backwards (Kp and ap
 stay provisional for about two months, sunspots for about six). We do not keep those corrections as
 history, the source does. That is why bronze is ONE table, overwritten in full on every load.
+The source also has a 30-day file (nowcast), but it adds nothing over this one.
 
 The risk of overwriting everything is that a bad download (truncated, an error page) wipes the good
 table. The file is validated first; if anything looks wrong, the load stops and bronze is not touched.

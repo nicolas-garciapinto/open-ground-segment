@@ -10,27 +10,27 @@ target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
 vars:
-  earth_radius_km: 6378.137   # radio ecuatorial (WGS84)
-  mu_km3_s2: 398600.4418      # parámetro gravitatorio de la Tierra
-  epoch_merge_tolerance_s: 60 # épocas a menos de esto = la misma observación republicada (visto: hasta 0,2 s)
+  earth_radius_km: 6378.137   # equatorial radius (WGS84)
+  mu_km3_s2: 398600.4418      # Earth's gravitational parameter
+  epoch_merge_tolerance_s: 60 # epochs closer than this = the same observation republished (widest group seen: 52.6 s)
 
 models:
   ground_segment:
     staging:
       +schema: staging
-      +materialized: view     # staging solo tipa y renombra: no hace falta guardarlo
+      +materialized: view     # staging only types and renames: no need to store it
     silver:
       +schema: silver
       +materialized: table
-      +persist_docs: {relation: true, columns: true}   # las definiciones viajan como comentarios dentro de DuckDB
+      +persist_docs: {relation: true, columns: true}   # definitions travel as comments inside DuckDB
     gold:
       +persist_docs: {relation: true, columns: true}
       core:
-        +schema: gold_core      # hechos y dimensiones, comunes a todos los casos de uso
-        +materialized: view     # las tablas lo dicen en su modelo
+        +schema: gold_core      # facts and dimensions, shared by every use case
+        +materialized: view     # models that are tables say so themselves
       fleet_monitoring:
         +schema: gold_fleet_monitoring
-        +materialized: view     # una vista ancha sobre gold_core
+        +materialized: view     # a wide view over gold_core
 
 seeds:
   ground_segment:

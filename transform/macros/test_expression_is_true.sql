@@ -1,6 +1,6 @@
 {#
-  Test genérico: falla con cada fila donde la expresión NO se cumple.
-  Uso en un .yml:
+  Generic test: fails with every row where the expression does NOT hold.
+  Use in a .yml:
     data_tests:
       - expression_is_true:
           arguments:

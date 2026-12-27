@@ -2,18 +2,18 @@ version: 2
 
 models:
   - name: stg_spacetrack__gp_history
-    description: Publicaciones de elementos orbitales, tipadas. Una fila por GP_ID.
+    description: Publications of orbital element sets, typed. One row per GP_ID.
     columns:
       - name: gp_id
-        description: Identificador de publicación de Space-Track.
-        data_tests: [unique, not_null]   # demuestra que bronce no tiene duplicados
+        description: Space-Track's identifier of the publication.
+        data_tests: [unique, not_null]   # proves that bronze has no duplicates
       - name: norad_cat_id
         data_tests: [not_null]
       - name: epoch_utc
         data_tests: [not_null]
       - name: published_at_utc
         data_tests: [not_null]
-      # Si alguna de estas cambia, Space-Track ha cambiado el significado del dato: hay que enterarse.
+      # If any of these changes, Space-Track has changed the meaning of the data: we need to know.
       - name: center_name
         data_tests:
           - accepted_values: {arguments: {values: ['EARTH']}}

@@ -2,15 +2,15 @@ version: 2
 
 sources:
   - name: spacetrack
-    description: Bronce de Space-Track. Parquet tal cual llega, todo como texto.
+    description: Space-Track in bronze. Parquet as received, all as text.
     tables:
       - name: gp_history
         description: >
-          Cada fila es una publicación de un juego de elementos orbitales.
-          Particionado por satélite y mes de publicación (norad=/creation_month=).
+          Each row is one publication of an orbital element set.
+          Partitioned by satellite and month of publication (norad=/creation_month=).
         config:
           meta:
-            # dbt-duckdb lee la "tabla" directamente de los ficheros. La carpeta de datos, como en profiles.yml.
+            # dbt-duckdb reads the "table" straight from the files. The data folder, as in profiles.yml.
             external_location: "read_parquet('{{ env_var('OGS_DATA_DIR', '../data') }}/bronze/spacetrack/gp_history/*/*/*.parquet', hive_partitioning = true, union_by_name = true)"
           loaded_at_field: "cast(CREATION_DATE as timestamp)"
           freshness:

@@ -1,23 +1,23 @@
--- Staging: una fila por fila de bronce. Solo tipos y nombres; ninguna lógica.
+-- Staging: one row per row in bronze. Only types and names; no logic.
 with source as (
     select * from {{ source('spacetrack', 'gp_history') }}
 )
 
 select
-    -- claves
+    -- keys
     cast(GP_ID as bigint)               as gp_id,
     cast(NORAD_CAT_ID as integer)       as norad_cat_id,
 
-    -- tiempo: válido (época) y de registro (publicación). Ambos en UTC.
+    -- time: valid (epoch) and transaction (publication). Both in UTC.
     cast(EPOCH as timestamp)            as epoch_utc,
     cast(CREATION_DATE as timestamp)    as published_at_utc,
 
-    -- identificación tal como venía en esa publicación
+    -- identification as it came in that publication
     OBJECT_NAME                         as object_name,
     OBJECT_ID                           as intl_designator,
     OBJECT_TYPE                         as object_type,
 
-    -- elementos orbitales medios (SGP4)
+    -- mean orbital elements (SGP4)
     cast(MEAN_MOTION as double)         as mean_motion_rev_day,
     cast(ECCENTRICITY as double)        as eccentricity,
     cast(INCLINATION as double)         as inclination_deg,
@@ -35,13 +35,13 @@ select
     cast(APOAPSIS as double)            as apogee_altitude_published_km,
     cast(PERIAPSIS as double)           as perigee_altitude_published_km,
 
-    -- cabecera: siempre debería ser igual; se testea y no pasa a silver
+    -- header: it should always be the same; tested, and it does not reach silver
     CENTER_NAME                         as center_name,
     REF_FRAME                           as ref_frame,
     TIME_SYSTEM                         as time_system,
     MEAN_ELEMENT_THEORY                 as mean_element_theory,
 
-    -- auditoría
+    -- audit
     cast(_ingested_at as timestamptz)   as _ingested_at
 
 from source

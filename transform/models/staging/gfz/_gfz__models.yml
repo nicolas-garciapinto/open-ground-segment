@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: stg_gfz__kp_ap_f107
-    description: Índices de clima espacial de GFZ, tipados. Una fila por día UT.
+    description: GFZ space weather indices, typed. One row per UT day.
     columns:
       - name: day_utc
         data_tests: [unique, not_null]

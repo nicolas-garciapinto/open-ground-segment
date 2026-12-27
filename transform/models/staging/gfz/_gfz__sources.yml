@@ -3,14 +3,18 @@ version: 2
 sources:
   - name: gfz
     description: >
-      Bronce de GFZ Potsdam: índices de clima espacial desde 1932, una fila por día UT.
-      Un único fichero que se sobrescribe entero en cada carga (la fuente corrige hacia atrás). Todo como texto.
+      GFZ Potsdam in bronze: space weather indices since 1932, one row per UT day, all as text.
+      One file, overwritten in full on every load, because the source corrects backwards and keeps its own history.
+      The two drivers of drag, measured from the ground. F10.7 is the radio emission of the Sun at 10.7 cm, a proxy
+      for the extreme ultraviolet that heats the thermosphere; it is slow (11-year cycle, 27-day rotation) and starts
+      in 1947. Kp and ap are the disturbance of the magnetic field, which marks the storms.
+      Licence: CC BY 4.0, except the sunspot number (CC BY-NC 4.0). Cite Matzka et al. (2021), doi:10.1029/2020SW002641.
     config:
       meta:
         external_location: "read_parquet('{{ env_var('OGS_DATA_DIR', '../data') }}/bronze/gfz/{name}/data.parquet')"
     tables:
       - name: kp_ap_f107
-        description: Kp/ap cada 3 h, Ap diario, manchas solares y F10.7. Formato en https://kp.gfz.de/app/format/Kp_ap_Ap_SN_F107_format.txt
+        description: Kp/ap every 3 h, daily Ap, sunspots and F10.7. Format in https://kp.gfz.de/app/format/Kp_ap_Ap_SN_F107_format.txt
         config:
           loaded_at_field: "cast(columns('^(_ingested_at|_downloaded_at)$') as timestamptz)"   # see the note in stg_gfz__kp_ap_f107
           freshness:

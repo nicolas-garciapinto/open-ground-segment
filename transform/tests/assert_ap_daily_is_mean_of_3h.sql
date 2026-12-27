@@ -1,5 +1,5 @@
--- Contrato de la fuente: Ap es la media de los 8 ap del día, redondeada.
--- Tolerancia: 0,5, lo que quita el redondeo. Si falla, GFZ ha cambiado la definición o nuestra lectura de columnas está desplazada.
+-- Contract of the source: Ap is the mean of the eight ap values of the day, rounded.
+-- Tolerance: 0.5, what rounding removes. If it fails, GFZ has changed the definition or we read shifted columns.
 with daily as (
     select
         day_utc,
@@ -10,6 +10,6 @@ with daily as (
 
 select *
 from daily
-where ap_mean is not null          -- solo días completos
+where ap_mean is not null          -- only complete days
   and ap_daily is not null
   and abs(ap_daily - ap_mean) > 0.5

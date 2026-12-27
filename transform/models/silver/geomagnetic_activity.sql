@@ -1,6 +1,5 @@
--- Entidad actividad geomagnética: una fila por tramo de 3 h.
--- El grano propio de Kp y ap. Una tormenta dura horas: el diario la diluye, el tramo la sitúa
--- frente a la época de cada juego de elementos orbitales.
+-- Geomagnetic activity entity: one row per 3-hour interval, the grain of Kp and ap.
+-- A storm lasts hours: the daily value dilutes it, the interval places it against the epoch of each element set.
 with daily as (
     select * from {{ ref('stg_gfz__kp_ap_f107') }}
 ),
@@ -24,5 +23,5 @@ select
     is_kp_definitive
 
 from slots
--- El día en curso trae los tramos futuros vacíos: no son huecos, aún no han pasado.
+-- The day in progress brings its future intervals empty: they are not gaps, they have not happened yet.
 where kp is not null or ap is not null
