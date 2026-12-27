@@ -5,6 +5,7 @@ __pycache__/
 
 # Local data and database (never published)
 data/
+data_synthetic/
 *.duckdb
 *.duckdb.wal
 
