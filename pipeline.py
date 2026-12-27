@@ -1,14 +1,15 @@
-"""Runs the platform end to end: every ingestion, then dbt build.
+"""Runs the platform end to end: every ingestion, the source freshness check, then dbt build.
 
     uv run python pipeline.py                  # everything
     uv run python pipeline.py --only-dbt       # transform only
     uv run python pipeline.py --skip-dbt       # ingest only
     uv run python pipeline.py --select fleet_monitoring   # passed to dbt
-    uv run python pipeline.py --since 2026-10-01          # Space-Track backfill
+    uv run python pipeline.py --since 2026-10-01          # rewrite Space-Track from a date
 
-Fail-fast: if an ingestion fails, dbt does not run (the landing zone is kept
-for inspection, as each loader already does). The exit code is non-zero on any
-failure, so this can be scheduled later without changes.
+Fail-fast: if an ingestion fails or a source is too old, dbt build does not run
+(the landing zone is kept for inspection, as each loader already does). Freshness
+is only checked after ingesting: --only-dbt builds whatever is there. The exit code
+is non-zero on any failure, so this can be scheduled later without changes.
 """
 
 from __future__ import annotations
@@ -70,6 +71,10 @@ def main() -> None:
             if name == "spacetrack" and args.since:
                 cmd += ["--since", args.since]
             run_step(f"ingest · {name}", cmd, ROOT)
+
+    if not args.only_dbt and not args.skip_dbt:
+        # dbt build does not check freshness. Warnings are printed; errors stop the pipeline.
+        run_step("source freshness", [dbt_executable(), "source", "freshness", "--profiles-dir", "."], TRANSFORM)
 
     if not args.skip_dbt:
         # cwd = transform/: that is where the dbt project and profiles.yml are

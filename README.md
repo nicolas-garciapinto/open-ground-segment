@@ -61,7 +61,7 @@ These are the decisions the project is built on. New sources follow the same pat
 ### Quality
 - **Contract tests** check that the source still means what we think: header constants (`EARTH`, `TEME`, `UTC`, `SGP4`), units (the semi-major axis recomputed from mean motion with Kepler's third law matches the published one to within 1 m), physical ranges.
 - **Completeness tests** catch silent failures: every fleet satellite has a current catalogue entry and recent element sets.
-- **Freshness checks** on the source.
+- **Freshness checks** on the sources, run by `pipeline.py` between ingestion and `dbt build`.
 
 ---
 
