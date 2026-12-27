@@ -12,7 +12,7 @@ sources:
       - name: kp_ap_f107
         description: Kp/ap cada 3 h, Ap diario, manchas solares y F10.7. Formato en https://kp.gfz.de/app/format/Kp_ap_Ap_SN_F107_format.txt
         config:
-          loaded_at_field: "cast(_downloaded_at as timestamptz)"
+          loaded_at_field: "cast(columns('^(_ingested_at|_downloaded_at)$') as timestamptz)"   # see the note in stg_gfz__kp_ap_f107
           freshness:
             warn_after: {count: 2, period: day}
             error_after: {count: 5, period: day}

@@ -1,44 +1,41 @@
-"""Ingesta de clima espacial de GFZ Potsdam (Kp, ap, Ap, SN, F10.7 desde 1932).
+"""Loads space weather from GFZ Potsdam (Kp, ap, Ap, SN, F10.7 since 1932) into bronze.
 
-La fuente es un único fichero de texto que GFZ regenera entero cada día y que
-corrige hacia atrás (valores provisionales durante ~6 meses). Las correcciones
-no nos interesan como historia: la propia fuente las conserva. Por eso bronce es
-UNA tabla que se sobrescribe entera en cada carga.
+The source is a single text file that GFZ regenerates every day and corrects backwards (Kp and ap
+stay provisional for about two months, sunspots for about six). We do not keep those corrections as
+history, the source does. That is why bronze is ONE table, overwritten in full on every load.
 
-El riesgo de pisar todo es que una descarga mala (cortada, una página de error)
-borre la tabla buena. Antes de sobrescribir se valida el fichero; si algo no
-cuadra, se para y bronce no se toca.
+The risk of overwriting everything is that a bad download (truncated, an error page) wipes the good
+table. The file is validated first; if anything looks wrong, the load stops and bronze is not touched.
 
-    uv run python ingestion/load_gfz.py                 # descarga y carga
-    uv run python ingestion/load_gfz.py --file <ruta>   # carga un fichero local (pruebas, reproceso)
+    uv run python ingestion/load_gfz.py                 # download and load
+    uv run python ingestion/load_gfz.py --file <path>   # load a local file (tests, reprocessing)
 """
 
 from __future__ import annotations
 
 import argparse
-import os
-import shutil
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
+from http.client import HTTPException
 from pathlib import Path
 from urllib.request import urlopen
 
-import duckdb
 import pandas as pd
 import truststore
 
-truststore.inject_into_ssl()  # valida certificados con el sistema (Windows), no con el bundle de Python
+from common import BRONZE, LANDING, LoadError, empty_landing, with_audit, with_retries, write_parquet
 
-ROOT = Path(__file__).resolve().parents[1]
-LANDING = ROOT / "data" / "landing" / "gfz"
-BRONZE = ROOT / "data" / "bronze" / "gfz" / "kp_ap_f107"
-BRONZE_FILE = BRONZE / "data.parquet"
+truststore.inject_into_ssl()  # validate certificates with the system store (Windows), not Python's bundle
+
+LANDING_GFZ = LANDING / "gfz"
+BRONZE_FILE = BRONZE / "gfz" / "kp_ap_f107" / "data.parquet"
 
 URL = "https://kp.gfz.de/fileadmin/files_for_gfz_cms/Kp_ap_Ap_SN_F107_since_1932.txt"
 TIMEOUT_S = 120
+NETWORK_ERRORS = (OSError, HTTPException)  # connection, timeout, HTTP status and truncated answers
 
-# Formato: https://kp.gfz.de/app/format/Kp_ap_Ap_SN_F107_format.txt
-# 28 campos numéricos separados por espacios; -1 = hueco. Se guardan como texto, sin interpretar.
+# Format: https://kp.gfz.de/app/format/Kp_ap_Ap_SN_F107_format.txt
+# 28 numeric fields separated by spaces; -1 = missing. Stored as text, not interpreted.
 COLUMNS = (
     ["YYY", "MM", "DD", "DAYS", "DAYS_M", "BSR", "DB"]
     + [f"KP{i}" for i in range(1, 9)]
@@ -47,15 +44,20 @@ COLUMNS = (
 )
 
 FIRST_DAY = date(1932, 1, 1)
-MAX_STALENESS_DAYS = 5  # si el último día del fichero es más viejo que esto, la fuente no se está actualizando
+MAX_STALENESS_DAYS = 5  # if the last day of the file is older than this, the source is not being updated
 
 
-def download(stamp: str) -> Path:
-    LANDING.mkdir(parents=True, exist_ok=True)
-    target = LANDING / f"run={stamp}.txt"
+def fetch() -> bytes:
     with urlopen(URL, timeout=TIMEOUT_S) as response:
-        target.write_bytes(response.read())
-    print(f"descargado {target.stat().st_size / 1e6:.2f} MB → {target.relative_to(ROOT)}")
+        return response.read()
+
+
+def download(run: str) -> Path:
+    content = with_retries(fetch, "gfz", NETWORK_ERRORS)
+    LANDING_GFZ.mkdir(parents=True, exist_ok=True)
+    target = LANDING_GFZ / f"run={run}.txt"
+    target.write_bytes(content)
+    print(f"downloaded {len(content) / 1e6:.2f} MB to {target}")
     return target
 
 
@@ -66,68 +68,62 @@ def parse(path: Path) -> pd.DataFrame:
             continue
         fields = line.split()
         if len(fields) != len(COLUMNS):
-            raise ValueError(f"línea {n}: {len(fields)} campos, se esperaban {len(COLUMNS)}")
+            raise LoadError(f"line {n}: {len(fields)} fields, expected {len(COLUMNS)}")
         rows.append(fields)
+    if not rows:
+        raise LoadError("the file has no data rows")
     return pd.DataFrame(rows, columns=COLUMNS)
 
 
-def validate(df: pd.DataFrame) -> None:
-    """Para la carga si el fichero no parece el histórico completo y al día."""
-    days = pd.to_datetime(df["YYY"] + "-" + df["MM"] + "-" + df["DD"], format="%Y-%m-%d").dt.date
+def validate(df: pd.DataFrame, today: date) -> None:
+    """Stops the load unless the file looks like the complete, up-to-date history."""
+    try:
+        days = pd.to_datetime(df["YYY"] + "-" + df["MM"] + "-" + df["DD"], format="%Y-%m-%d").dt.date
+    except ValueError as error:
+        raise LoadError(f"unreadable dates: {error}") from error
     problems = []
 
     if days.iloc[0] != FIRST_DAY:
-        problems.append(f"empieza el {days.iloc[0]}, no el {FIRST_DAY}: fichero incompleto")
+        problems.append(f"starts on {days.iloc[0]}, not {FIRST_DAY}: incomplete file")
     if not days.is_unique:
-        problems.append("días repetidos")
+        problems.append("repeated days")
     expected = (days.iloc[-1] - days.iloc[0]).days + 1
     if len(df) != expected:
-        problems.append(f"{len(df)} días pero el rango tiene {expected}: faltan días")
-    staleness = (date.today() - days.iloc[-1]).days
+        problems.append(f"{len(df)} days, but the range spans {expected}: missing days")
+    staleness = (today - days.iloc[-1]).days
     if staleness > MAX_STALENESS_DAYS:
-        problems.append(f"el último día es {days.iloc[-1]} ({staleness} días): la fuente no se actualiza")
+        problems.append(f"the last day is {days.iloc[-1]} ({staleness} days ago): the source is not being updated")
 
-    # La red de seguridad del sobrescrito: nunca cargar menos de lo que ya hay.
+    # The safety net of overwriting: never load less than what is already there.
     if BRONZE_FILE.exists():
-        with duckdb.connect() as con:
-            previous = con.execute(f"select count(*) from read_parquet('{BRONZE_FILE.as_posix()}')").fetchall()[0][0]
+        previous = len(pd.read_parquet(BRONZE_FILE, columns=["YYY"]))
         if len(df) < previous:
-            problems.append(f"{len(df)} filas frente a {previous} en bronce: el fichero ha encogido")
+            problems.append(f"{len(df)} rows against {previous} in bronze: the file has shrunk")
 
     if problems:
-        raise ValueError("validación fallida, bronce no se toca:\n  - " + "\n  - ".join(problems))
-    print(f"validado: {len(df):,} días, {days.iloc[0]} → {days.iloc[-1]}")
-
-
-def write_bronze(df: pd.DataFrame, downloaded_at: str) -> None:
-    df = df.assign(_downloaded_at=downloaded_at)
-    BRONZE.mkdir(parents=True, exist_ok=True)
-    tmp = BRONZE / "data.parquet.tmp"
-    with duckdb.connect() as con:
-        con.register("gfz", df)
-        con.execute(f"copy gfz to '{tmp.as_posix()}' (format parquet)")
-    os.replace(tmp, BRONZE_FILE)  # atómico: o la tabla vieja o la nueva, nunca media
-    print(f"bronce sobrescrito → {BRONZE_FILE.relative_to(ROOT)}")
+        raise LoadError("validation failed, bronze is not touched:\n  - " + "\n  - ".join(problems))
+    print(f"validated: {len(df):,} days, {days.iloc[0]}..{days.iloc[-1]}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--file", type=Path, help="fichero local en vez de descargar")
+    parser.add_argument("--file", type=Path, help="local file instead of downloading")
     args = parser.parse_args()
 
     now = datetime.now(timezone.utc)
     source = args.file or download(now.strftime("%Y%m%dT%H%M%SZ"))
     df = parse(source)
-    validate(df)
-    write_bronze(df, now.isoformat())
+    validate(df, now.date())
+    write_parquet(with_audit(df, "gfz", str(args.file or URL), now), BRONZE_FILE)
+    print(f"bronze overwritten to {BRONZE_FILE}")
 
-    # Landing es de paso: solo se borra si todo ha ido bien (si falla, queda para inspeccionar).
     if not args.file:
-        shutil.rmtree(LANDING)
+        empty_landing(LANDING_GFZ)
+    print("Done.")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except ValueError as error:
+    except LoadError as error:
         sys.exit(f"ERROR: {error}")

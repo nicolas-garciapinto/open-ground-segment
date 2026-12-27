@@ -27,6 +27,8 @@ select
     cast(D as integer)                                  as definitive_flag,
 
     -- auditoría
-    cast(_downloaded_at as timestamptz)                 as _downloaded_at
+    -- Temporary: files loaded before the audit columns were unified call it _downloaded_at. columns() picks whichever
+    -- of the two the file has. Once GFZ has been loaded again, this is just _ingested_at.
+    cast(columns('^(_ingested_at|_downloaded_at)$') as timestamptz) as _ingested_at
 
 from source

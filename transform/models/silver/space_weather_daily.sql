@@ -11,6 +11,6 @@ select
     ap_daily,
 
     definitive_flag >= 1    as is_kp_definitive,
-    _downloaded_at          as downloaded_at_utc
+    _ingested_at            as downloaded_at_utc
 
 from {{ ref('stg_gfz__kp_ap_f107') }}
