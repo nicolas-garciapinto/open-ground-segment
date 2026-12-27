@@ -1,4 +1,4 @@
-/** Color estable por misión: la misma misión se pinta igual en todas las vistas. */
+/** Stable colour per mission: the same mission looks the same in every view. */
 const PALETTE = ["#4FC3F7", "#7EE0B0", "#C9A4FF", "#FFD166", "#FF8FB1", "#FF9E6B", "#B7C4D6", "#9AD1D4"];
 const assigned = new Map<string, string>();
 

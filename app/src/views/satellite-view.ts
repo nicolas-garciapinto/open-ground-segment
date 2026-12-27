@@ -1,6 +1,6 @@
 /**
- * Vista de satélite: ficha, altura media con saltos resaltados, globo con su traza de hoy,
- * órbita actual, salud del dato y mayores cambios entre juegos de elementos.
+ * Satellite view: profile, mean altitude with highlighted jumps, globe with today's ground track,
+ * current orbit, data health and largest changes between element sets.
  */
 import { api, type Measurement } from "../api/client";
 import { GlobeView } from "../components/globe-view";
@@ -157,7 +157,7 @@ export async function mountSatelliteView(root: HTMLElement, norad: number, navig
     ], top, "No changes in this range");
   }
 
-  // Globo: solo este satélite, su traza de hoy sobre el suelo y su vuelta actual
+  // Globe: only this satellite, today's track on the ground and its current revolution
   const globe = new GlobeView(root.querySelector("#globe")!, { altitude: 2.2 });
   const dayStart = new Date(); dayStart.setUTCHours(0, 0, 0, 0);
   const ground = orbit.track(dayStart, new Date(dayStart.getTime() + 86_400_000), 30).map((p) => ({ ...p, altKm: GROUND_ALT_KM }));
@@ -167,7 +167,7 @@ export async function mountSatelliteView(root: HTMLElement, norad: number, navig
     const p = orbit.positionAt(now);
     globe.setPaths([
       { kind: "ground", points: ground },
-      // la vuelta actual, con el instante "ahora" incluido exactamente: así el punto cae sobre la línea
+      // the current revolution, with "now" included exactly: that way the dot falls on the line
       { kind: "orbit", points: [...orbit.track(new Date(now.getTime() - half), now, 30), ...orbit.track(now, new Date(now.getTime() + half), 30)] },
     ]);
     const heading = orbit.track(new Date(now.getTime() + 20_000), new Date(now.getTime() + 6 * 60_000), 20);

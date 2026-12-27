@@ -1,6 +1,6 @@
 import { esc } from "../lib/html";
 
-/** Sparkline: una línea mínima, sin ejes. Devuelve SVG como texto. */
+/** Sparkline: a minimal line without axes. Returns SVG as text. */
 export function sparkline(values: number[], color: string, label: string): string {
   if (values.length < 2) return `<svg class="spark" role="img" aria-label="${esc(label)}: not enough data"></svg>`;
   const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;

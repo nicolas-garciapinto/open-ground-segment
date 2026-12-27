@@ -1,4 +1,4 @@
-/** Utilidades de tiempo. La API devuelve instantes UTC sin zona ("2026-12-22T06:14:00"): aquí se hacen explícitos. */
+/** Time helpers. The API returns UTC instants without a zone ("2026-12-22T06:14:00"): here they become explicit. */
 
 export const utc = (s: string): Date => new Date(s.endsWith("Z") ? s : s + "Z");
 

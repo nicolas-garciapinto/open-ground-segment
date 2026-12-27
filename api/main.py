@@ -1,15 +1,14 @@
 """
-API de lectura sobre el warehouse: la capa de servicio.
+Read API over the warehouse: the serving layer.
 
-Cualquier consumidor (la app web, y mañana un agente o un MCP) lee de aquí, nunca del fichero
-directamente. Solo expone modelos de gold, y siempre en solo lectura.
+Every consumer (the web app and, later, an agent or an MCP server) reads from here, never from the file.
+It only exposes gold models, always read-only.
 
-Ejecutar desde la raíz del repositorio:
+Run it from the repository root:
     uv run uvicorn api.main:app --reload --port 8000
 
-Detalle importante: DuckDB solo admite un proceso escribiendo. Abrimos una conexión de solo lectura
-POR PETICIÓN y la cerramos al terminar, así `dbt build` puede escribir entre una petición y otra.
-Si dbt está escribiendo justo en ese momento, la API responde 503 en lugar de quedarse colgada.
+DuckDB allows a single writing process. Each request opens its own read-only connection and closes it at the end,
+so `dbt build` can write between requests. If dbt is writing at that moment, the API answers 503 instead of hanging.
 """
 import os
 from contextlib import contextmanager
@@ -26,42 +25,42 @@ app = FastAPI(title="open-ground-segment API", version="0.1.0")
 
 
 @contextmanager
-def conexion():
+def connection():
     try:
         con = duckdb.connect(str(WAREHOUSE), read_only=True)
-    except duckdb.IOException as e:   # fichero bloqueado por dbt, o inexistente
-        raise HTTPException(status_code=503, detail=f"Warehouse no disponible: {e}") from e
+    except duckdb.IOException as e:   # file locked by dbt, or missing
+        raise HTTPException(status_code=503, detail=f"Warehouse not available: {e}") from e
     try:
         yield con
     finally:
         con.close()
 
 
-def filas(sql: str, params: list | None = None) -> list[dict]:
-    with conexion() as con:
+def rows(sql: str, params: list | None = None) -> list[dict]:
+    with connection() as con:
         rel = con.execute(sql, params or [])
-        columnas = [c[0] for c in rel.description]
-        return [dict(zip(columnas, fila)) for fila in rel.fetchall()]
+        columns = [c[0] for c in rel.description]
+        return [dict(zip(columns, row)) for row in rel.fetchall()]
 
 
 @app.get("/", include_in_schema=False)
-def raiz():
+def root():
     return RedirectResponse("/docs")
 
 
 @app.get("/api/status")
 def status() -> dict:
     """Data freshness: the last publication loaded."""
-    return filas("select max(published_at_utc) as data_as_of_utc from gold_core.fct_orbit_observation")[0]
+    return rows("select max(published_at_utc) as data_as_of_utc from gold_core.fct_orbit_observation")[0]
 
 
 @app.get("/api/measurements")
 def measurements(
-    days: int = Query(90, ge=1, le=36500, description="Días hacia atrás desde la última época de cada satélite"),
-    norad: int | None = Query(None, description="Un satélite; sin él, toda la flota"),
+    days: int = Query(90, ge=1, le=36500, description="Days back from the last epoch of each satellite"),
+    norad: int | None = Query(None, description="One satellite; without it, the whole fleet"),
 ) -> list[dict]:
     """Series of orbit measurements (gold_core.fct_orbit_observation) in a window."""
-    return filas("""
+    return rows("""
         with m as (
             select *, max(epoch_utc) over (partition by norad_cat_id) as last_epoch
             from gold_core.fct_orbit_observation
@@ -77,8 +76,8 @@ def measurements(
 
 @app.get("/api/fleet")
 def fleet() -> list[dict]:
-    """Foto actual de la flota (gold_fleet_monitoring.fleet_status)."""
-    return filas("""
+    """Current picture of the fleet (gold_fleet_monitoring.fleet_status)."""
+    return rows("""
         select norad_cat_id, fleet_name, catalog_name, intl_designator, program, mission, sensor,
                country_code, launch_site, launch_date, is_in_orbit, notes,
                last_epoch_utc, last_published_at_utc,
@@ -92,10 +91,10 @@ def fleet() -> list[dict]:
 @app.get("/api/elements/current")
 def elements_current() -> list[dict]:
     """
-    Último juego de elementos de cada satélite, en formato OMM (los nombres de campo del estándar CCSDS),
-    listo para que el navegador lo propague con SGP4.
+    Latest element set of each satellite in OMM format (the field names of the CCSDS standard),
+    ready for the browser to propagate with SGP4.
     """
-    return filas("""
+    return rows("""
         select
             s.fleet_name                                   as "OBJECT_NAME",
             s.intl_designator                              as "OBJECT_ID",
@@ -129,14 +128,14 @@ def dictionary(schema: str, table: str) -> list[dict]:
     Only gold schemas can be queried.
     """
     if not schema.startswith("gold_"):
-        raise HTTPException(status_code=404, detail="Solo se exponen esquemas de gold")
-    resultado = filas("""
+        raise HTTPException(status_code=404, detail="Only gold schemas are exposed")
+    result = rows("""
         select c.column_name as column, c.data_type as type, s.definition, s.unit
         from duckdb_columns() c
         left join gold_core.semantic_column s using (schema_name, table_name, column_name)
         where c.schema_name = ? and c.table_name = ?
         order by c.column_index
     """, [schema, table])
-    if not resultado:
-        raise HTTPException(status_code=404, detail=f"No existe {schema}.{table}")
-    return resultado
+    if not result:
+        raise HTTPException(status_code=404, detail=f"{schema}.{table} does not exist")
+    return result

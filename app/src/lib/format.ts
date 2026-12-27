@@ -1,4 +1,4 @@
-/** Formatos de medidas orbitales para pantalla. */
+/** Formats of orbital measures for the screen. */
 export const fmtDeltaA = (m: number): string => {
   const sign = m > 0 ? "+" : m < 0 ? "−" : "";
   const a = Math.abs(m);

@@ -1,7 +1,7 @@
 /**
- * TimeSeriesChart: serie temporal en SVG con información al pasar el ratón y puntos resaltados.
+ * TimeSeriesChart: SVG time series with information on hover and highlighted points.
  *
- * Genérico: no sabe de órbitas. Recibe puntos {t, y}, qué puntos resaltar y qué decir de cada uno.
+ * Generic: it knows nothing about orbits. It receives points {t, y}, which ones to highlight and what to say of each.
  * API:
  *   setData({ points, highlight, tooltip, color, decimals, from, to })
  */

@@ -1,4 +1,4 @@
-/** KpiStrip: fila de cifras clave. Cada una puede llevar su (i) de definición. */
+/** KpiStrip: row of key figures. Each one can carry its (i) definition button. */
 import { esc } from "../lib/html";
 
 export interface Kpi {
@@ -6,7 +6,7 @@ export interface Kpi {
   value: string;
   note: string;
   tone?: "default" | "fresh" | "warn" | "stale";
-  info?: string; // botón (i) ya renderizado
+  info?: string; // (i) button, already rendered
 }
 
 export function kpiStrip(items: Kpi[]): string {

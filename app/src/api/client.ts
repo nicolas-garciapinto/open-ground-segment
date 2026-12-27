@@ -1,9 +1,9 @@
 /**
- * Cliente de la API de lectura (api/main.py). Único punto de la app que habla con el backend:
- * si cambia un endpoint, solo se toca este fichero.
+ * Client of the read API (api/main.py). The only place of the app that talks to the backend:
+ * if an endpoint changes, only this file does.
  */
 
-/** Juego de elementos en formato OMM (CCSDS), tal como lo sirve /api/elements/current. */
+/** Element set in OMM format (CCSDS), as served by /api/elements/current. */
 export interface Omm {
   OBJECT_NAME: string;
   OBJECT_ID: string;
@@ -25,7 +25,7 @@ export interface Omm {
   MISSION: string;
 }
 
-/** Una fila de gold_fleet_monitoring.fleet_status. */
+/** One row of gold_fleet_monitoring.fleet_status. */
 export interface FleetSatellite {
   norad_cat_id: number;
   fleet_name: string;
@@ -64,7 +64,7 @@ export interface Status {
   data_as_of_utc: string;
 }
 
-/** Definición de una columna, desde la capa semántica. */
+/** Definition of a column, from the semantic layer. */
 export interface ColumnDefinition {
   column: string;
   type: string;

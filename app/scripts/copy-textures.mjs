@@ -1,12 +1,12 @@
-// Copia las texturas del globo desde el paquete three-globe a public/textures, para que la app
-// funcione sin conexión y sin depender de un CDN. Se ejecuta solo tras `npm install` (postinstall).
-// Las imágenes (NASA Blue Marble) no se versionan: viven en node_modules y se regeneran.
+// Copies the globe textures from the three-globe package to public/textures, so the app works offline
+// and without a CDN. It runs on its own after `npm install` (postinstall).
+// The images (NASA Blue Marble) are not versioned: they live in node_modules and are copied again.
 import { cpSync, mkdirSync } from "node:fs";
 
-const origen = "node_modules/three-globe/example/img";
-const destino = "public/textures";
-mkdirSync(destino, { recursive: true });
+const source = "node_modules/three-globe/example/img";
+const target = "public/textures";
+mkdirSync(target, { recursive: true });
 for (const f of ["earth-blue-marble.jpg", "earth-topology.png", "night-sky.png"]) {
-  cpSync(`${origen}/${f}`, `${destino}/${f}`);
+  cpSync(`${source}/${f}`, `${target}/${f}`);
 }
-console.log(`Texturas copiadas a ${destino}`);
+console.log(`Textures copied to ${target}`);

@@ -1,8 +1,8 @@
 /**
- * Arranque y navegación. Dos vistas por dirección (hash):
- *   #/                    flota
- *   #/satellite/<norad>   satélite
- * main.ts solo monta el marco común (cabecera con la frescura del dato) y cambia de vista.
+ * Start-up and navigation. Two views, by address (hash):
+ *   #/                    fleet
+ *   #/satellite/<norad>   satellite
+ * main.ts only sets up the common frame (header with the data freshness) and switches views.
  */
 import "./style.css";
 import { api } from "./api/client";
@@ -52,7 +52,7 @@ async function loadStatus(): Promise<void> {
   try {
     const s = await api.status();
     document.getElementById("as-of")!.textContent = `Data as of ${fmtUtc(utc(s.data_as_of_utc))} UTC`;
-  } catch { /* la cabecera puede vivir sin esto */ }
+  } catch { /* the header can live without this */ }
 }
 
 setInterval(() => { document.getElementById("clock")!.textContent = `${fmtUtc(new Date(), true)} UTC`; }, 1000);

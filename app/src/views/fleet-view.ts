@@ -1,6 +1,6 @@
 /**
- * Vista de flota: cifras clave, globo con toda la flota y lista desplegable por misión.
- * Todo lo que depende de un umbral o de "ahora" se calcula aquí, al vuelo: el dato solo trae medidas.
+ * Fleet view: key figures, globe with the whole fleet and expandable list by mission.
+ * Whatever depends on a threshold or on "now" is computed here, on the fly: the data only brings measurements.
  */
 import { api, type Measurement } from "../api/client";
 import { GlobeView, type Marker } from "../components/globe-view";
@@ -16,7 +16,7 @@ import { fmtDeltaA } from "../lib/format";
 import { missionColor } from "../lib/missions";
 import { esc } from "../lib/html";
 
-const HEADING_MS = 6 * 60_000; // trayectoria dibujada delante de cada satélite: sus próximos 6 minutos
+const HEADING_MS = 6 * 60_000; // path drawn ahead of each satellite: its next 6 minutes
 const OM = "gold_core.fct_orbit_observation";
 const FS = "gold_fleet_monitoring.fleet_status";
 

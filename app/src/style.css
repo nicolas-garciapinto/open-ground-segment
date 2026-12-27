@@ -1,4 +1,4 @@
-/* Tema "centro de control": un fondo, dos acentos (cian para datos, ámbar para saltos) y un rojo para datos atrasados. */
+/* "Control room" theme: one background, two accents (cyan for data, amber for jumps) and a red for stale data. */
 :root {
   --bg: #0A0E14; --bg-2: #0D121B; --panel: #111722; --line: #1C2533; --line-2: #2A3547;
   --text: #E6EAF0; --muted: #A9B4C4; --faint: #8C97A8;
@@ -18,7 +18,7 @@ a { color: var(--link); }
 .tone-bg-stale { background: var(--stale); } .tone-bg-warn { background: var(--warn); }
 .dot { width: 10px; height: 10px; border-radius: 999px; flex: none; display: inline-block; }
 
-/* Marco */
+/* Frame */
 .topbar { display: flex; align-items: center; gap: 24px; padding: 12px 32px; border-bottom: 1px solid var(--line); background: var(--bg-2); flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 600; letter-spacing: .02em; }
 .topbar nav { display: flex; gap: 4px; }
@@ -34,7 +34,7 @@ h1 { margin: 0; font-size: 32px; font-weight: 600; } h1 + p { margin: 6px 0 0; }
 .controls label { display: flex; align-items: center; gap: 8px; }
 select { background: var(--panel); color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; min-height: 40px; font: inherit; }
 
-/* Piezas */
+/* Pieces */
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .panel-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
 .split { display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch; }
@@ -97,14 +97,14 @@ input[type=range] { accent-color: var(--warn); width: 140px; }
 .table th { color: var(--muted); font-weight: 500; font-family: Inter, sans-serif; }
 .table .num { text-align: right; } .table tbody tr:last-child td { border-bottom: 0; }
 
-/* Marcadores del globo: caja de 0×0 centrada en el satélite; punto centrado en ella, nombre encima */
+/* Globe markers: a 0×0 box centred on the satellite; the dot centred on it, the name above */
 .sat-marker { position: relative; width: 0; height: 0; padding: 0; border: 0; background: none; cursor: pointer; font: 11px Inter, sans-serif; }
 .sat-marker .dot { position: absolute; left: 0; top: 0; width: 8px; height: 8px; border-radius: 999px; transform: translate(-50%, -50%); background: var(--color); box-shadow: 0 0 6px var(--color); }
 .sat-marker .label { position: absolute; left: 0; bottom: 10px; transform: translateX(-50%); white-space: nowrap; color: #fff; opacity: .85; text-shadow: 0 0 3px #000, 0 0 6px #000; }
-.sat-marker::before { content: ""; position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; } /* zona de clic */
+.sat-marker::before { content: ""; position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; } /* click area */
 .sat-marker.selected .dot { width: 12px; height: 12px; }
 .sat-marker.selected .label { opacity: 1; font-weight: 600; bottom: 14px; }
-/* Punta de flecha al final de la trayectoria inmediata */
+/* Arrowhead at the end of the path just ahead */
 .sat-tip { position: relative; width: 0; height: 0; pointer-events: none; }
 .sat-tip svg { position: absolute; left: 0; top: 0; width: 12px; height: 12px; transform: translate(-50%, -50%); fill: none; stroke: var(--color); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 2px #000); }
 .sat-tip.selected svg { width: 16px; height: 16px; }

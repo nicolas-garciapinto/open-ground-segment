@@ -1,17 +1,17 @@
 /**
- * Propagación orbital en el navegador con SGP4 (satellite.js).
+ * Orbit propagation in the browser with SGP4 (satellite.js).
  *
- * A partir del último juego de elementos de un satélite, calcula dónde está en cualquier instante.
- * Es el mismo modelo con el que Space-Track ajusta los elementos, así que es el correcto para usarlos.
- * La precisión se degrada al alejarse de la época: unos km por día, más en satélites que maniobran.
+ * From the latest element set of a satellite, it computes where it is at any instant.
+ * It is the model Space-Track fits the elements with, so it is the right one to use them.
+ * Accuracy degrades away from the epoch: a few km per day, more in satellites that manoeuvre.
  */
 import * as satellite from "satellite.js";
 import type { Omm } from "../api/client";
 
 export interface GeoPosition {
-  lat: number;     // grados
-  lng: number;     // grados
-  altKm: number;   // altura sobre el elipsoide, km
+  lat: number;     // degrees
+  lng: number;     // degrees
+  altKm: number;   // altitude over the ellipsoid, km
 }
 
 export class Orbit {
@@ -26,11 +26,11 @@ export class Orbit {
     this.name = omm.OBJECT_NAME;
     this.mission = omm.MISSION;
     this.epoch = new Date(omm.EPOCH + "Z");
-    // satellite.js espera el OMM tal cual; los campos extra (MISSION) se ignoran.
+    // satellite.js expects the OMM as it is; extra fields (MISSION) are ignored.
     this.satrec = satellite.json2satrec(omm as unknown as satellite.OMMJsonObject);
   }
 
-  /** Posición geodésica en un instante, o null si SGP4 no converge. */
+  /** Geodetic position at an instant, or null if SGP4 does not converge. */
   positionAt(date: Date): GeoPosition | null {
     const pv = satellite.propagate(this.satrec, date);
     if (!pv || typeof pv.position === "boolean" || !pv.position) return null;
@@ -42,7 +42,7 @@ export class Orbit {
     };
   }
 
-  /** Traza entre dos instantes, muestreada cada `stepSeconds`. */
+  /** Track between two instants, sampled every `stepSeconds`. */
   track(from: Date, to: Date, stepSeconds = 30): GeoPosition[] {
     const points: GeoPosition[] = [];
     for (let t = from.getTime(); t <= to.getTime(); t += stepSeconds * 1000) {
@@ -52,7 +52,7 @@ export class Orbit {
     return points;
   }
 
-  /** Horas transcurridas desde la época: cuánto "estiramos" los elementos. */
+  /** Hours since the epoch: how far the elements are being stretched. */
   hoursSinceEpoch(now: Date): number {
     return (now.getTime() - this.epoch.getTime()) / 3_600_000;
   }

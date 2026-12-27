@@ -1,15 +1,15 @@
 /**
- * GlobeView: globo 3D con satélites y trazas (globe.gl, basado en three.js).
+ * GlobeView: 3D globe with satellites and tracks (globe.gl, on top of three.js).
  *
- * Componente sin conocimiento del dominio de datos: recibe marcadores y trazas ya calculados.
+ * It knows nothing about the data domain: it receives markers and tracks already computed.
  * API:
- *   setMarkers(markers)   pinta los satélites a su altura real (a escala). Si un marcador trae
- *                         `heading` (sus próximas posiciones), dibuja delante una línea punteada
- *                         que sigue la curvatura de la órbita y una punta de flecha al final.
- *   setPaths(paths)       dibuja trazas: sobre el suelo (ground) o a la altura del satélite (orbit).
- *   onSelect(callback)    avisa cuando se hace clic en un satélite.
- *   focus(lat, lng)       gira la cámara hacia un punto.
- *   destroy()             libera el contexto WebGL (llamar al salir de la vista).
+ *   setMarkers(markers)   draws the satellites at their real altitude (to scale). If a marker brings
+ *                         `heading` (its next positions), it draws a dotted line ahead that follows
+ *                         the curve of the orbit, with an arrowhead at the end.
+ *   setPaths(paths)       draws tracks: on the ground (ground) or at the satellite's altitude (orbit).
+ *   onSelect(callback)    called when a satellite is clicked.
+ *   focus(lat, lng)       turns the camera towards a point.
+ *   destroy()             releases the WebGL context (call it when leaving the view).
  */
 import Globe from "globe.gl";
 import { esc } from "../lib/html";
@@ -27,11 +27,11 @@ export interface Marker extends TrackPoint {
   label: string;
   color: string;
   selected: boolean;
-  /** Próximas posiciones, de ahora en adelante: la trayectoria que se dibuja delante del satélite. */
+  /** Next positions, from now on: the path drawn ahead of the satellite. */
   heading?: TrackPoint[];
 }
 
-/** ground: proyectada sobre la superficie (lo que el satélite sobrevuela). orbit: a su altura real. */
+/** ground: projected on the surface (what the satellite flies over). orbit: at its real altitude. */
 export interface Path {
   kind: "ground" | "orbit";
   points: TrackPoint[];
@@ -43,16 +43,16 @@ interface DrawnPath {
   color?: string;
 }
 
-/** Elementos HTML del globo: el satélite (punto + nombre) o la punta de flecha de su trayectoria. */
+/** HTML elements of the globe: the satellite (dot + name) or the arrowhead of its path. */
 type HtmlItem =
   | ({ kind: "satellite" } & Marker)
   | { kind: "tip"; id: number; lat: number; lng: number; altKm: number; from: TrackPoint; color: string; selected: boolean };
 
 const PATH_STYLE = {
   ground: { stroke: 0.6, dash: 1, gap: 0, animateMs: 0 },
-  // la vuelta actual, con trazos que avanzan en el sentido de la marcha (los puntos van en orden de tiempo)
+  // the current revolution, with dashes moving in the direction of travel (points are in time order)
   orbit: { stroke: 1.2, dash: 0.02, gap: 0.008, animateMs: 60000 },
-  // la trayectoria inmediata: fina y punteada, en el color de la misión
+  // the path just ahead: thin and dotted, in the colour of the mission
   heading: { stroke: 0.5, dash: 0.08, gap: 0.06, animateMs: 2500 },
 };
 const PATH_COLOR = { ground: "rgba(255, 200, 80, 0.55)", orbit: "rgba(255, 255, 255, 0.85)" };
@@ -97,8 +97,8 @@ export class GlobeView {
       this.globe.width(container.clientWidth).height(container.clientHeight));
     this.observer.observe(container);
 
-    // Las puntas de flecha se reorientan en cada fotograma: al girar o hacer zoom cambia su
-    // proyección en pantalla. Son pocas (≤ 16), así que el coste es despreciable.
+    // Arrowheads are turned again on every frame: rotating or zooming changes their projection on
+    // screen. There is one per satellite, so the cost is negligible.
     const loop = () => { this.orientTips(); this.frame = requestAnimationFrame(loop); };
     this.frame = requestAnimationFrame(loop);
   }
@@ -144,8 +144,8 @@ export class GlobeView {
   }
 
   /**
-   * Cada punta apunta en pantalla desde el penúltimo punto de la trayectoria hacia el último,
-   * proyectando los dos puntos 3D con la cámara actual.
+   * Each arrowhead points, on screen, from the second to last point of the path to the last one,
+   * projecting both 3D points with the current camera.
    */
   private orientTips(): void {
     for (const { el, item } of this.tips.values()) {
@@ -161,8 +161,8 @@ export class GlobeView {
   }
 
   /**
-   * El elemento mide 0×0 y globe.gl lo centra en la posición del satélite: así el punto cae
-   * exactamente sobre la órbita. El nombre va encima, separado, y no desplaza el punto.
+   * The element is 0×0 and globe.gl centres it on the satellite's position, so the dot falls exactly
+   * on the orbit. The name goes above, on its own, and does not move the dot.
    */
   private renderSatellite(m: Marker): HTMLElement {
     const el = document.createElement("button");

@@ -1,9 +1,9 @@
 /**
- * Definiciones: la capa semántica en pantalla.
+ * Definitions: the semantic layer on screen.
  *
- * Cualquier elemento con data-def="esquema.tabla.columna" abre, al pulsarlo, la definición que dbt
- * escribió en el warehouse (servida por /api/dictionary). Se descarga una vez por tabla.
- * Uso: infoButton("gold_core.fct_orbit_observation.delta_a_m", "Δa") devuelve el botón (i).
+ * Any element with data-def="schema.table.column" opens, when clicked, the definition and unit that dbt
+ * wrote in the warehouse (served by /api/dictionary). Each table is downloaded once.
+ * Use: infoButton("gold_core.fct_orbit_observation.delta_a_m", "Δa") returns the (i) button.
  */
 import { api, type ColumnDefinition } from "../api/client";
 import { esc } from "../lib/html";
@@ -50,7 +50,7 @@ async function open(button: HTMLElement): Promise<void> {
   }
 }
 
-/** Activa los botones (i) de toda la página. Se llama una vez al arrancar. */
+/** Activates the (i) buttons of the whole page. Called once at start-up. */
 export function initDefinitions(): void {
   document.addEventListener("click", (e) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>("[data-def]");

@@ -1,4 +1,4 @@
-/** StatGrid: rejilla de valores con unidad, para fichas (órbita actual, salud del dato). */
+/** StatGrid: grid of values with their unit, for profiles (current orbit, data health). */
 import { esc } from "../lib/html";
 
 export interface Stat {

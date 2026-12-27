@@ -1,11 +1,11 @@
-/** DataTable: tabla HTML sencilla con columnas tipadas (texto a la izquierda, números a la derecha). */
+/** DataTable: plain HTML table with typed columns (text on the left, numbers on the right). */
 import { esc } from "../lib/html";
 
 export interface Column<T> {
   header: string;
   numeric?: boolean;
-  cell: (row: T) => string;           // texto ya formateado
-  tone?: (row: T) => string | null;   // clase extra opcional
+  cell: (row: T) => string;           // text already formatted
+  tone?: (row: T) => string | null;   // optional extra class
 }
 
 export function dataTable<T>(columns: Column<T>[], rows: T[], empty = "No rows"): string {

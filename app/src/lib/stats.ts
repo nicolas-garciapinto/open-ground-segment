@@ -1,4 +1,4 @@
-/** Estadística mínima que la app calcula al vuelo (nada de esto se guarda en el warehouse). */
+/** Minimal statistics the app computes on the fly (none of this is stored in the warehouse). */
 
 export const median = (xs: number[]): number => {
   if (!xs.length) return NaN;
@@ -9,7 +9,7 @@ export const median = (xs: number[]): number => {
 
 export const max = (xs: number[]): number => (xs.length ? Math.max(...xs) : NaN);
 
-/** Agrupa una lista por una clave. */
+/** Groups a list by a key. */
 export function groupBy<T, K>(items: T[], key: (t: T) => K): Map<K, T[]> {
   const out = new Map<K, T[]>();
   for (const it of items) {

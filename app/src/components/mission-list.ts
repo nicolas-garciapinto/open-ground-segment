@@ -1,8 +1,8 @@
 /**
- * MissionList: lista desplegable por misión, con una fila por satélite.
+ * MissionList: expandable list by mission, with one row per satellite.
  * API:
- *   render(missions)          pinta la lista (recuerda qué misiones están abiertas)
- *   onSelect(callback)        avisa al pulsar un satélite (norad)
+ *   render(missions)          draws the list (it remembers which missions are open)
+ *   onSelect(callback)        called when a satellite is clicked (norad)
  */
 import { esc } from "../lib/html";
 
@@ -12,7 +12,7 @@ export interface SatelliteRow {
   altitudeKm: number;
   ageLabel: string;
   tone: "fresh" | "warn" | "stale";
-  spark: string;          // SVG ya renderizado
+  spark: string;          // SVG, already rendered
   lastJump: string;
   lastJumpHot: boolean;
 }
